@@ -11,6 +11,7 @@ from app.schemas.ingestion import (
     IngestionRowError,
 )
 from app.schemas.job import JobCreate
+from app.services.skill_service import SkillService
 
 
 class IngestionService:
@@ -77,7 +78,8 @@ class IngestionService:
                             posted_at=record.posted_at,
                         )
 
-                        self.job_repository.create(job_data)
+                        job = self.job_repository.create(job_data)
+                        SkillService(self.db).extract_and_attach(job)
 
                 if is_duplicate:
                     duplicates += 1
