@@ -71,3 +71,34 @@ Initial entities:
 - NLP skill extraction.
 - Semantic job matching.
 - Recommendation engine.
+
+## 8. Job Management Module
+
+The job management module handles vacancy creation,
+retrieval, modification, deletion and filtering.
+
+### API Layer
+Provides REST endpoints for jobs and companies.
+
+### Schema Layer
+Uses Pydantic for request and response validation.
+
+### Service Layer
+Implements job creation, duplicate detection,
+company validation and business rules.
+
+### Repository Layer
+Implements SQLAlchemy database operations.
+
+### Database Layer
+Persists job and company records in PostgreSQL.
+
+### Supported Operations
+- Create company
+- Retrieve companies
+- Create job
+- Retrieve job
+- Update job
+- Delete job
+- Search and filter vacancies
+- Paginate results
