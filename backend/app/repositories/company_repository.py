@@ -1,6 +1,6 @@
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models.company import Company
@@ -30,3 +30,13 @@ class CompanyRepository:
         statement = select(Company).order_by(Company.name.asc()).limit(limit)
 
         return list(self.db.scalars(statement).all())
+
+    def get_by_name(self, name: str) -> Company | None:
+        statement = (
+            select(Company)
+            .where(func.lower(Company.name) == name.strip().lower())
+            .order_by(Company.created_at.asc())
+            .limit(1)
+        )
+
+        return self.db.scalar(statement)
