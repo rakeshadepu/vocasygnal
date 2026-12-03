@@ -7,6 +7,7 @@ from app.models.job import Job
 from app.repositories.company_repository import CompanyRepository
 from app.repositories.job_repository import JobRepository
 from app.schemas.job import JobCreate, JobUpdate
+from app.services.skill_service import SkillService
 
 
 class DuplicateJobError(Exception):
@@ -43,8 +44,12 @@ class JobService:
 
         try:
             job = self.jobs.create(data)
+
+            SkillService(self.db).extract_and_attach(job)
+
             self.db.commit()
             self.db.refresh(job)
+
             return job
 
         except IntegrityError as exc:
