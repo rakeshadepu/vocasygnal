@@ -1,5 +1,6 @@
 import uuid
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel
 
@@ -35,3 +36,21 @@ class SkillStatisticsResponse(BaseModel):
     category: str | None
     job_count: int
     first_seen_at: datetime
+
+
+class TrendDataPoint(BaseModel):
+    period: datetime
+    count: int
+
+
+class JobTrendsResponse(BaseModel):
+    granularity: Literal["day", "week", "month"]
+    items: list[TrendDataPoint]
+    total: int
+
+
+class SkillTrendsResponse(BaseModel):
+    skill_name: str
+    granularity: Literal["day", "week", "month"]
+    items: list[TrendDataPoint]
+    total: int
