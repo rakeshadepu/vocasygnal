@@ -1,5 +1,5 @@
 import math
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from typing import Literal
 
 from sqlalchemy.orm import Session
@@ -13,6 +13,8 @@ from app.schemas.analytics import (
     EmploymentTypeItem,
     JobActivity,
     JobTrendsResponse,
+    MarketInsight,
+    MarketInsightsResponse,
     SkillCategoryItem,
     SkillCategoryResponse,
     SkillDemandItem,
@@ -257,4 +259,262 @@ class AnalyticsService:
             top_skills=top_skills,
             top_locations=top_locations,
             employment_types=employment_types,
+        )
+
+    def get_market_insights(
+        self,
+        location: str | None = None,
+        employment_type: str | None = None,
+        period_days: int = 30,
+        start_date: datetime | None = None,
+        end_date: datetime | None = None,
+    ) -> MarketInsightsResponse:
+        current_end = end_date or datetime.now(UTC)
+        current_start = start_date or (current_end - timedelta(days=period_days))
+
+        duration = current_end - current_start
+
+        previous_start = current_start - duration
+        previous_end = current_start - timedelta(microseconds=1)
+
+        current_jobs = self.repository.get_job_count_between(
+            current_start,
+            current_end,
+            location,
+            employment_type,
+        )
+
+        previous_jobs = self.repository.get_job_count_between(
+            previous_start,
+            previous_end,
+            location,
+            employment_type,
+        )
+
+        current_skills = self.repository.get_skill_demand_between(
+            current_start,
+            current_end,
+            location,
+            employment_type,
+        )
+
+        previous_skills = self.repository.get_skill_demand_between(
+            previous_start,
+            previous_end,
+            location,
+            employment_type,
+        )
+
+        locations = self.repository.get_location_demand_between(
+            current_start,
+            current_end,
+            location,
+            employment_type,
+        )
+
+        employment_types = self.repository.get_employment_distribution_between(
+            current_start,
+            current_end,
+            location,
+            employment_type,
+        )
+
+        current_skill_counts = {name: count for name, _, count in current_skills}
+
+        previous_skill_counts = {name: count for name, _, count in previous_skills}
+
+        insights: list[MarketInsight] = []
+
+        growing_skills: list[MarketInsight] = []
+        declining_skills: list[MarketInsight] = []
+
+        for skill_name in current_skill_counts.keys() | previous_skill_counts.keys():
+            current_count = current_skill_counts.get(skill_name, 0)
+            previous_count = previous_skill_counts.get(skill_name, 0)
+
+            if current_count == 0:
+                continue
+
+            if previous_count == 0:
+                growing_skills.append(
+                    MarketInsight(
+                        category="skill",
+                        direction="new",
+                        priority="medium",
+                        title=f"New skill demand: {skill_name}",
+                        description=(
+                            f"{skill_name} appeared in {current_count} jobs "
+                            "during the current period, with no demand in "
+                            "the previous period."
+                        ),
+                        current_value=current_count,
+                        previous_value=0,
+                    )
+                )
+                continue
+
+            change_percent = (current_count - previous_count) / previous_count * 100
+
+            if change_percent >= 25 and current_count >= 2:
+                growing_skills.append(
+                    MarketInsight(
+                        category="skill",
+                        direction="up",
+                        priority="high" if change_percent >= 50 else "medium",
+                        title=f"Growing demand for {skill_name}",
+                        description=(
+                            f"Demand for {skill_name} increased by "
+                            f"{change_percent:.1f}% compared with the "
+                            "previous period."
+                        ),
+                        current_value=current_count,
+                        previous_value=previous_count,
+                        change_percent=round(change_percent, 1),
+                    )
+                )
+
+            elif change_percent <= -25 and previous_count >= 2:
+                declining_skills.append(
+                    MarketInsight(
+                        category="skill",
+                        direction="down",
+                        priority="high" if change_percent <= -50 else "medium",
+                        title=f"Declining demand for {skill_name}",
+                        description=(
+                            f"Demand for {skill_name} decreased by "
+                            f"{abs(change_percent):.1f}% compared with "
+                            "the previous period."
+                        ),
+                        current_value=current_count,
+                        previous_value=previous_count,
+                        change_percent=round(change_percent, 1),
+                    )
+                )
+
+        growing_skills.sort(
+            key=lambda item: (
+                item.direction != "new",
+                -(item.change_percent or 0),
+                item.title,
+            )
+        )
+
+        declining_skills.sort(key=lambda item: item.change_percent or 0)
+
+        insights.extend(growing_skills[:3])
+        insights.extend(declining_skills[:3])
+
+        if locations:
+            top_location, location_count = locations[0]
+
+            insights.append(
+                MarketInsight(
+                    category="location",
+                    direction="info",
+                    priority="medium",
+                    title=f"{top_location} leads job demand",
+                    description=(
+                        f"{top_location} had the highest number of "
+                        f"job listings during the current period, "
+                        f"with {location_count} jobs."
+                    ),
+                    current_value=location_count,
+                )
+            )
+
+        if employment_types:
+            dominant_type, type_count = employment_types[0]
+
+            insights.append(
+                MarketInsight(
+                    category="employment_type",
+                    direction="info",
+                    priority="low",
+                    title=f"{dominant_type} is the dominant job type",
+                    description=(
+                        f"{dominant_type} represents the largest "
+                        f"employment category, with {type_count} jobs."
+                    ),
+                    current_value=type_count,
+                )
+            )
+
+        if previous_jobs > 0:
+            job_change = (current_jobs - previous_jobs) / previous_jobs * 100
+
+            direction: Literal["up", "down", "info"]
+
+            if job_change >= 10:
+                direction = "up"
+                description = (
+                    f"Job listings increased by {job_change:.1f}% "
+                    "compared with the previous period."
+                )
+            elif job_change <= -10:
+                direction = "down"
+                description = (
+                    f"Job listings decreased by {abs(job_change):.1f}% "
+                    "compared with the previous period."
+                )
+            else:
+                direction = "info"
+                description = (
+                    "Job listings remained relatively stable, "
+                    f"changing by {job_change:.1f}%."
+                )
+
+            insights.append(
+                MarketInsight(
+                    category="market_activity",
+                    direction=direction,
+                    priority="high" if abs(job_change) >= 25 else "low",
+                    title="Overall job-market activity",
+                    description=description,
+                    current_value=current_jobs,
+                    previous_value=previous_jobs,
+                    change_percent=round(job_change, 1),
+                )
+            )
+
+        elif current_jobs > 0:
+            insights.append(
+                MarketInsight(
+                    category="market_activity",
+                    direction="new",
+                    priority="medium",
+                    title="New job-market activity",
+                    description=(
+                        f"{current_jobs} jobs were recorded in the "
+                        "current period, with no jobs in the previous period."
+                    ),
+                    current_value=current_jobs,
+                    previous_value=0,
+                )
+            )
+
+        if current_jobs == 0 and previous_jobs == 0:
+            summary = "No job-market data was found for the selected periods."
+        elif current_jobs > previous_jobs:
+            summary = (
+                f"The market recorded {current_jobs} jobs in the current "
+                f"period, compared with {previous_jobs} previously. "
+                "Overall job activity increased."
+            )
+        elif current_jobs < previous_jobs:
+            summary = (
+                f"The market recorded {current_jobs} jobs in the current "
+                f"period, compared with {previous_jobs} previously. "
+                "Overall job activity decreased."
+            )
+        else:
+            summary = (
+                f"The market recorded {current_jobs} jobs in both periods. "
+                "Overall job activity remained unchanged."
+            )
+
+        return MarketInsightsResponse(
+            period_start=current_start,
+            period_end=current_end,
+            summary=summary,
+            insights=insights,
         )

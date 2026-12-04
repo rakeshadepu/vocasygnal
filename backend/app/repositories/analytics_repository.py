@@ -403,3 +403,130 @@ class AnalyticsRepository:
         rows = self.db.execute(statement).all()
 
         return [(row[0], row[1]) for row in rows]
+
+    def get_job_count_between(
+        self,
+        start_date: datetime,
+        end_date: datetime,
+        location: str | None,
+        employment_type: str | None,
+    ) -> int:
+        filters = self._base_filters(
+            location,
+            employment_type,
+            start_date,
+            end_date,
+        )
+
+        statement = select(func.count(Job.id)).where(*filters)
+
+        return int(self.db.scalar(statement) or 0)
+
+    def get_skill_demand_between(
+        self,
+        start_date: datetime,
+        end_date: datetime,
+        location: str | None,
+        employment_type: str | None,
+    ) -> list[tuple[str, str | None, int]]:
+        filters = self._base_filters(
+            location,
+            employment_type,
+            start_date,
+            end_date,
+        )
+
+        statement = (
+            select(
+                Skill.name,
+                Skill.category,
+                func.count(distinct(Job.id)).label("job_count"),
+            )
+            .join(JobSkill, JobSkill.skill_id == Skill.id)
+            .join(Job, Job.id == JobSkill.job_id)
+            .where(*filters)
+            .group_by(Skill.id, Skill.name, Skill.category)
+            .order_by(
+                func.count(distinct(Job.id)).desc(),
+                Skill.name.asc(),
+            )
+        )
+
+        rows = self.db.execute(statement).all()
+
+        return [(str(name), category, int(count)) for name, category, count in rows]
+
+    def get_location_demand_between(
+        self,
+        start_date: datetime,
+        end_date: datetime,
+        location: str | None,
+        employment_type: str | None,
+    ) -> list[tuple[str, int]]:
+        filters = self._base_filters(
+            location,
+            employment_type,
+            start_date,
+            end_date,
+        )
+
+        statement = (
+            select(
+                Job.location,
+                func.count(Job.id).label("job_count"),
+            )
+            .where(
+                *filters,
+                Job.location.is_not(None),
+                func.trim(Job.location) != "",
+            )
+            .group_by(Job.location)
+            .order_by(
+                func.count(Job.id).desc(),
+                Job.location.asc(),
+            )
+            .limit(5)
+        )
+
+        rows = self.db.execute(statement).all()
+
+        return [(str(location_name), int(count)) for location_name, count in rows]
+
+    def get_employment_distribution_between(
+        self,
+        start_date: datetime,
+        end_date: datetime,
+        location: str | None,
+        employment_type: str | None,
+    ) -> list[tuple[str, int]]:
+        filters = self._base_filters(
+            location,
+            employment_type,
+            start_date,
+            end_date,
+        )
+
+        employment_label = func.coalesce(
+            func.nullif(func.trim(Job.employment_type), ""),
+            "Unspecified",
+        )
+
+        statement = (
+            select(
+                employment_label.label("employment_type"),
+                func.count(Job.id).label("job_count"),
+            )
+            .where(*filters)
+            .group_by(employment_label)
+            .order_by(
+                func.count(Job.id).desc(),
+                employment_label.asc(),
+            )
+        )
+
+        rows = self.db.execute(statement).all()
+
+        return [
+            (str(employment_type_name), int(count))
+            for employment_type_name, count in rows
+        ]

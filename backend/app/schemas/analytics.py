@@ -89,3 +89,26 @@ class DashboardResponse(BaseModel):
     top_skills: list[DashboardSkillItem]
     top_locations: list[DashboardLocationItem]
     employment_types: list[EmploymentTypeItem]
+
+
+class MarketInsight(BaseModel):
+    category: Literal[
+        "skill",
+        "location",
+        "employment_type",
+        "market_activity",
+    ]
+    direction: Literal["up", "down", "new", "info"]
+    priority: Literal["high", "medium", "low"]
+    title: str
+    description: str
+    current_value: int | None = None
+    previous_value: int | None = None
+    change_percent: float | None = None
+
+
+class MarketInsightsResponse(BaseModel):
+    period_start: datetime
+    period_end: datetime
+    summary: str
+    insights: list[MarketInsight]

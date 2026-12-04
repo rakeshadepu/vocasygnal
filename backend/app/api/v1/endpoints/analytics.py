@@ -7,15 +7,16 @@ from sqlalchemy.orm import Session
 from app.db.session import get_db
 from app.schemas.analytics import (
     DashboardResponse,
+    JobTrendsResponse,
+    MarketInsightsResponse,
     SkillCategoryResponse,
     SkillDemandResponse,
     SkillStatisticsResponse,
+    SkillTrendsResponse,
 )
 from app.services.analytics_service import (
     AnalyticsService,
-    JobTrendsResponse,
     SkillNotFoundError,
-    SkillTrendsResponse,
 )
 
 router = APIRouter(prefix="/analytics", tags=["Analytics"])
@@ -192,6 +193,36 @@ def get_dashboard(
     return AnalyticsService(db).get_dashboard(
         location=location,
         employment_type=employment_type,
+        start_date=start_date,
+        end_date=end_date,
+    )
+
+
+@router.get("/insights", response_model=MarketInsightsResponse)
+def get_market_insights(
+    location: str | None = None,
+    employment_type: str | None = None,
+    period_days: int = Query(default=30, ge=7, le=90),
+    start_date: datetime | None = None,
+    end_date: datetime | None = None,
+    db: Session = Depends(get_db),
+) -> MarketInsightsResponse:
+    if (start_date is None) != (end_date is None):
+        raise HTTPException(
+            status_code=422,
+            detail="start_date and end_date must be provided together",
+        )
+
+    if start_date and end_date and start_date >= end_date:
+        raise HTTPException(
+            status_code=422,
+            detail="start_date must be before end_date",
+        )
+
+    return AnalyticsService(db).get_market_insights(
+        location=location,
+        employment_type=employment_type,
+        period_days=period_days,
         start_date=start_date,
         end_date=end_date,
     )
