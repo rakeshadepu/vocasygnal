@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
@@ -11,7 +12,9 @@ from app.schemas.analytics import (
 )
 from app.services.analytics_service import (
     AnalyticsService,
+    JobTrendsResponse,
     SkillNotFoundError,
+    SkillTrendsResponse,
 )
 
 router = APIRouter(prefix="/analytics", tags=["Analytics"])
@@ -105,4 +108,67 @@ def get_skill_statistics(
         raise HTTPException(
             status_code=404,
             detail="Skill not found",
+        ) from None
+
+
+@router.get("/jobs/trends", response_model=JobTrendsResponse)
+def get_job_trends(
+    start_date: datetime,
+    end_date: datetime,
+    granularity: Literal["day", "week", "month"] = Query(default="week"),
+    location: str | None = None,
+    employment_type: str | None = None,
+    db: Session = Depends(get_db),
+) -> JobTrendsResponse:
+    if start_date > end_date:
+        raise HTTPException(
+            status_code=422,
+            detail="start_date must be before or equal to end_date",
+        )
+
+    service = AnalyticsService(db)
+
+    return service.get_job_trends(
+        start_date=start_date,
+        end_date=end_date,
+        granularity=granularity,
+        location=location,
+        employment_type=employment_type,
+    )
+
+
+@router.get(
+    "/skills/{skill_name}/trends",
+    response_model=SkillTrendsResponse,
+)
+def get_skill_trends(
+    skill_name: str,
+    start_date: datetime,
+    end_date: datetime,
+    granularity: Literal["day", "week", "month"] = Query(default="week"),
+    location: str | None = None,
+    employment_type: str | None = None,
+    db: Session = Depends(get_db),
+) -> SkillTrendsResponse:
+    if start_date > end_date:
+        raise HTTPException(
+            status_code=422,
+            detail="start_date must be before or equal to end_date",
+        )
+
+    service = AnalyticsService(db)
+
+    try:
+        return service.get_skill_trends(
+            skill_name=skill_name,
+            start_date=start_date,
+            end_date=end_date,
+            granularity=granularity,
+            location=location,
+            employment_type=employment_type,
+        )
+    except SkillNotFoundError:
+        raise HTTPException(
+            status_code=404,
+            detail=f"Skill '{skill_name}' not found",
         ) from None

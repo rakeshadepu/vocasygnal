@@ -164,3 +164,74 @@ class AnalyticsRepository:
             tuple[uuid.UUID, str, str | None, int, datetime] | None,
             self.db.execute(statement).first(),
         )
+
+    def get_skill_trends(
+        self,
+        skill_name: str,
+        start_date: datetime,
+        end_date: datetime,
+        granularity: str,
+        location: str | None,
+        employment_type: str | None,
+    ) -> tuple[str | None, list[tuple[datetime, int]]]:
+        filters = self._base_filters(
+            location=location,
+            employment_type=employment_type,
+            created_after=start_date,
+            created_before=end_date,
+        )
+
+        period = func.date_trunc(granularity, Job.created_at).label("period")
+
+        statement = (
+            select(
+                Skill.name,
+                period,
+                func.count(distinct(Job.id)).label("job_count"),
+            )
+            .join(JobSkill, JobSkill.skill_id == Skill.id)
+            .join(Job, Job.id == JobSkill.job_id)
+            .where(
+                Skill.normalized_name == skill_name.strip().casefold(),
+                *filters,
+            )
+            .group_by(Skill.name, period)
+            .order_by(period.asc())
+        )
+
+        rows = self.db.execute(statement).all()
+
+        if not rows:
+            return None, []
+
+        return rows[0][0], [(row[1], row[2]) for row in rows]
+
+    def get_job_trends(
+        self,
+        start_date: datetime,
+        end_date: datetime,
+        granularity: str,
+        location: str | None,
+        employment_type: str | None,
+    ) -> list[tuple[datetime, int]]:
+        filters = self._base_filters(
+            location=location,
+            employment_type=employment_type,
+            created_after=start_date,
+            created_before=end_date,
+        )
+
+        period = func.date_trunc(granularity, Job.created_at).label("period")
+
+        statement = (
+            select(
+                period,
+                func.count(Job.id).label("job_count"),
+            )
+            .where(*filters)
+            .group_by(period)
+            .order_by(period.asc())
+        )
+
+        rows = self.db.execute(statement).all()
+        return [(row[0], row[1]) for row in rows]

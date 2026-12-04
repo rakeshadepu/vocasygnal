@@ -1,15 +1,19 @@
 import math
 from datetime import datetime
+from typing import Literal
 
 from sqlalchemy.orm import Session
 
 from app.repositories.analytics_repository import AnalyticsRepository
 from app.schemas.analytics import (
+    JobTrendsResponse,
     SkillCategoryItem,
     SkillCategoryResponse,
     SkillDemandItem,
     SkillDemandResponse,
     SkillStatisticsResponse,
+    SkillTrendsResponse,
+    TrendDataPoint,
 )
 
 
@@ -113,4 +117,58 @@ class AnalyticsService:
             category=category,
             job_count=job_count,
             first_seen_at=first_seen_at,
+        )
+
+    def get_job_trends(
+        self,
+        start_date: datetime,
+        end_date: datetime,
+        granularity: Literal["day", "week", "month"],
+        location: str | None = None,
+        employment_type: str | None = None,
+    ) -> JobTrendsResponse:
+        rows = self.repository.get_job_trends(
+            start_date=start_date,
+            end_date=end_date,
+            granularity=granularity,
+            location=location,
+            employment_type=employment_type,
+        )
+
+        items = [TrendDataPoint(period=period, count=count) for period, count in rows]
+
+        return JobTrendsResponse(
+            granularity=granularity,
+            items=items,
+            total=sum(item.count for item in items),
+        )
+
+    def get_skill_trends(
+        self,
+        skill_name: str,
+        start_date: datetime,
+        end_date: datetime,
+        granularity: Literal["day", "week", "month"],
+        location: str | None = None,
+        employment_type: str | None = None,
+    ) -> SkillTrendsResponse:
+        name, rows = self.repository.get_skill_trends(
+            skill_name=skill_name,
+            start_date=start_date,
+            end_date=end_date,
+            granularity=granularity,
+            location=location,
+            employment_type=employment_type,
+        )
+
+        if name is None:
+            raise SkillNotFoundError
+
+        items = [TrendDataPoint(period=period, count=count) for period, count in rows]
+
+        return SkillTrendsResponse(
+            skill_name=name,
+            granularity=granularity,
+            items=items,
+            total=sum(item.count for item in items),
         )
