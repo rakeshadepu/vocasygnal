@@ -1,0 +1,210 @@
+import uuid
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.orm import Session
+
+from app.db.session import get_db
+from app.schemas.candidate import (
+    CandidateCreate,
+    CandidateResponse,
+    CandidateSkillCreate,
+    CandidateSkillResponse,
+    CandidateSkillUpdate,
+    CandidateUpdate,
+)
+from app.services.candidate_service import (
+    CandidateAlreadyExistsError,
+    CandidateNotFoundError,
+    CandidateService,
+    CandidateSkillNotFoundError,
+    DuplicateCandidateSkillError,
+    UnsupportedSkillError,
+)
+
+router = APIRouter(prefix="/candidates", tags=["Candidates"])
+
+
+@router.post(
+    "",
+    response_model=CandidateResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_candidate(
+    data: CandidateCreate,
+    db: Session = Depends(get_db),
+) -> CandidateResponse:
+    try:
+        candidate = CandidateService(db).create_candidate(data)
+        return CandidateResponse.model_validate(candidate)
+
+    except CandidateAlreadyExistsError:
+        raise HTTPException(
+            status_code=409,
+            detail="A candidate with this email already exists",
+        ) from None
+
+
+@router.get(
+    "",
+    response_model=list[CandidateResponse],
+)
+def list_candidates(
+    db: Session = Depends(get_db),
+) -> list[CandidateResponse]:
+    candidates = CandidateService(db).list_candidates()
+    return [CandidateResponse.model_validate(candidate) for candidate in candidates]
+
+
+@router.get(
+    "/{candidate_id}",
+    response_model=CandidateResponse,
+)
+def get_candidate(
+    candidate_id: uuid.UUID,
+    db: Session = Depends(get_db),
+) -> CandidateResponse:
+    try:
+        candidate = CandidateService(db).get_candidate(candidate_id)
+        return CandidateResponse.model_validate(candidate)
+
+    except CandidateNotFoundError:
+        raise HTTPException(
+            status_code=404,
+            detail="Candidate not found",
+        ) from None
+
+
+@router.patch(
+    "/{candidate_id}",
+    response_model=CandidateResponse,
+)
+def update_candidate(
+    candidate_id: uuid.UUID,
+    data: CandidateUpdate,
+    db: Session = Depends(get_db),
+) -> CandidateResponse:
+    try:
+        candidate = CandidateService(db).update_candidate(
+            candidate_id,
+            data,
+        )
+        return CandidateResponse.model_validate(candidate)
+
+    except CandidateNotFoundError:
+        raise HTTPException(
+            status_code=404,
+            detail="Candidate not found",
+        ) from None
+
+    except CandidateAlreadyExistsError:
+        raise HTTPException(
+            status_code=409,
+            detail="A candidate with this email already exists",
+        ) from None
+
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail=str(exc),
+        ) from None
+
+
+@router.delete(
+    "/{candidate_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def delete_candidate(
+    candidate_id: uuid.UUID,
+    db: Session = Depends(get_db),
+) -> None:
+    try:
+        CandidateService(db).delete_candidate(candidate_id)
+
+    except CandidateNotFoundError:
+        raise HTTPException(
+            status_code=404,
+            detail="Candidate not found",
+        ) from None
+
+
+@router.post(
+    "/{candidate_id}/skills",
+    response_model=CandidateSkillResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def add_candidate_skill(
+    candidate_id: uuid.UUID,
+    data: CandidateSkillCreate,
+    db: Session = Depends(get_db),
+) -> CandidateSkillResponse:
+    try:
+        candidate_skill = CandidateService(db).add_skill(
+            candidate_id,
+            data,
+        )
+        return CandidateSkillResponse.model_validate(candidate_skill)
+
+    except CandidateNotFoundError:
+        raise HTTPException(
+            status_code=404,
+            detail="Candidate not found",
+        ) from None
+
+    except UnsupportedSkillError:
+        raise HTTPException(
+            status_code=422,
+            detail="Skill is not in the supported skill catalog",
+        ) from None
+
+    except DuplicateCandidateSkillError:
+        raise HTTPException(
+            status_code=409,
+            detail="Candidate already has this skill",
+        ) from None
+
+
+@router.patch(
+    "/{candidate_id}/skills/{association_id}",
+    response_model=CandidateSkillResponse,
+)
+def update_candidate_skill(
+    candidate_id: uuid.UUID,
+    association_id: uuid.UUID,
+    data: CandidateSkillUpdate,
+    db: Session = Depends(get_db),
+) -> CandidateSkillResponse:
+    try:
+        candidate_skill = CandidateService(db).update_skill(
+            candidate_id,
+            association_id,
+            data,
+        )
+        return CandidateSkillResponse.model_validate(candidate_skill)
+
+    except CandidateSkillNotFoundError:
+        raise HTTPException(
+            status_code=404,
+            detail="Candidate skill not found",
+        ) from None
+
+
+@router.delete(
+    "/{candidate_id}/skills/{association_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def remove_candidate_skill(
+    candidate_id: uuid.UUID,
+    association_id: uuid.UUID,
+    db: Session = Depends(get_db),
+) -> None:
+    try:
+        CandidateService(db).remove_skill(
+            candidate_id,
+            association_id,
+        )
+
+    except CandidateSkillNotFoundError:
+        raise HTTPException(
+            status_code=404,
+            detail="Candidate skill not found",
+        ) from None
