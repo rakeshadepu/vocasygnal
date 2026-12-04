@@ -8,6 +8,8 @@ from app.db.session import get_db
 from app.schemas.job import (
     JobCreate,
     JobListResponse,
+    JobRecommendationRequest,
+    JobRecommendationResponse,
     JobResponse,
     JobUpdate,
 )
@@ -16,6 +18,10 @@ from app.services.job_service import (
     DuplicateJobError,
     JobNotFoundError,
     JobService,
+)
+from app.services.recommendation_service import (
+    JobRecommendationService,
+    NoRecognizedCandidateSkillsError,
 )
 
 router = APIRouter(prefix="/jobs", tags=["Jobs"])
@@ -85,6 +91,27 @@ def list_jobs(
         page_size=page_size,
         total_pages=math.ceil(total / page_size),
     )
+
+
+@router.post(
+    "/recommendations",
+    response_model=JobRecommendationResponse,
+)
+def recommend_jobs(
+    data: JobRecommendationRequest,
+    db: Session = Depends(get_db),
+) -> JobRecommendationResponse:
+    try:
+        return JobRecommendationService(db).recommend_jobs(data)
+
+    except NoRecognizedCandidateSkillsError:
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                "No recognized skills found. Please provide skills "
+                "from the supported skill catalog."
+            ),
+        ) from None
 
 
 @router.get(
