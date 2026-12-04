@@ -54,3 +54,38 @@ class SkillTrendsResponse(BaseModel):
     granularity: Literal["day", "week", "month"]
     items: list[TrendDataPoint]
     total: int
+
+
+class DashboardOverview(BaseModel):
+    total_jobs: int
+    total_companies: int
+    total_skills: int
+
+
+class JobActivity(BaseModel):
+    last_7_days: int
+    last_30_days: int
+
+
+class DashboardSkillItem(BaseModel):
+    skill_name: str
+    category: str | None
+    job_count: int
+
+
+class DashboardLocationItem(BaseModel):
+    location: str
+    job_count: int
+
+
+class EmploymentTypeItem(BaseModel):
+    employment_type: str
+    job_count: int
+
+
+class DashboardResponse(BaseModel):
+    overview: DashboardOverview
+    job_activity: JobActivity
+    top_skills: list[DashboardSkillItem]
+    top_locations: list[DashboardLocationItem]
+    employment_types: list[EmploymentTypeItem]
