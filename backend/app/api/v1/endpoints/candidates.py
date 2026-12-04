@@ -1,6 +1,6 @@
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
@@ -12,6 +12,7 @@ from app.schemas.candidate import (
     CandidateSkillUpdate,
     CandidateUpdate,
 )
+from app.schemas.job import CandidateJobRecommendationResponse
 from app.services.candidate_service import (
     CandidateAlreadyExistsError,
     CandidateNotFoundError,
@@ -19,6 +20,10 @@ from app.services.candidate_service import (
     CandidateSkillNotFoundError,
     DuplicateCandidateSkillError,
     UnsupportedSkillError,
+)
+from app.services.recommendation_service import (
+    JobRecommendationService,
+    NoRecognizedCandidateSkillsError,
 )
 
 router = APIRouter(prefix="/candidates", tags=["Candidates"])
@@ -207,4 +212,47 @@ def remove_candidate_skill(
         raise HTTPException(
             status_code=404,
             detail="Candidate skill not found",
+        ) from None
+
+
+@router.get(
+    "/{candidate_id}/recommendations",
+    response_model=CandidateJobRecommendationResponse,
+)
+def get_candidate_recommendations(
+    candidate_id: uuid.UUID,
+    location: str | None = None,
+    employment_type: str | None = None,
+    min_match: float = Query(default=0, ge=0, le=100),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+    db: Session = Depends(get_db),
+) -> CandidateJobRecommendationResponse:
+    try:
+        candidate = CandidateService(db).get_candidate(candidate_id)
+
+        candidate_skills = [
+            candidate_skill.skill.name for candidate_skill in candidate.skills
+        ]
+
+        return JobRecommendationService(db).recommend_for_candidate(
+            candidate_id=candidate_id,
+            candidate_skills=candidate_skills,
+            location=location,
+            employment_type=employment_type,
+            min_match=min_match,
+            page=page,
+            page_size=page_size,
+        )
+
+    except CandidateNotFoundError:
+        raise HTTPException(
+            status_code=404,
+            detail="Candidate not found",
+        ) from None
+
+    except NoRecognizedCandidateSkillsError:
+        raise HTTPException(
+            status_code=422,
+            detail="Candidate has no recognized skills",
         ) from None

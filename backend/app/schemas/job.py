@@ -85,3 +85,13 @@ class JobRecommendationResponse(BaseModel):
     candidate_skills: list[str]
     total: int
     items: list[JobRecommendationItem]
+
+
+class CandidateJobRecommendationResponse(BaseModel):
+    candidate_id: uuid.UUID
+    candidate_skills: list[str]
+    total: int
+    page: int
+    page_size: int
+    total_pages: int
+    items: list[JobRecommendationItem]
