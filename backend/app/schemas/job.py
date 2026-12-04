@@ -49,3 +49,39 @@ class JobListResponse(BaseModel):
     page: int
     page_size: int
     total_pages: int
+
+
+class JobRecommendationRequest(BaseModel):
+    candidate_skills: list[str] = Field(
+        min_length=1,
+        max_length=50,
+    )
+
+    location: str | None = Field(
+        default=None,
+        max_length=255,
+    )
+
+    employment_type: str | None = Field(
+        default=None,
+        max_length=100,
+    )
+
+    limit: int = Field(
+        default=10,
+        ge=1,
+        le=50,
+    )
+
+
+class JobRecommendationItem(BaseModel):
+    job: JobResponse
+    match_percentage: float
+    matched_skills: list[str]
+    missing_skills: list[str]
+
+
+class JobRecommendationResponse(BaseModel):
+    candidate_skills: list[str]
+    total: int
+    items: list[JobRecommendationItem]
