@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.db.session import get_db
 from app.schemas.analytics import (
+    DashboardResponse,
     SkillCategoryResponse,
     SkillDemandResponse,
     SkillStatisticsResponse,
@@ -172,3 +173,25 @@ def get_skill_trends(
             status_code=404,
             detail=f"Skill '{skill_name}' not found",
         ) from None
+
+
+@router.get("/dashboard", response_model=DashboardResponse)
+def get_dashboard(
+    location: str | None = None,
+    employment_type: str | None = None,
+    start_date: datetime | None = None,
+    end_date: datetime | None = None,
+    db: Session = Depends(get_db),
+) -> DashboardResponse:
+    if start_date and end_date and start_date > end_date:
+        raise HTTPException(
+            status_code=422,
+            detail="start_date must be before or equal to end_date",
+        )
+
+    return AnalyticsService(db).get_dashboard(
+        location=location,
+        employment_type=employment_type,
+        start_date=start_date,
+        end_date=end_date,
+    )

@@ -1,8 +1,8 @@
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from typing import cast
 
-from sqlalchemy import distinct, func, select
+from sqlalchemy import case, distinct, func, select
 from sqlalchemy.orm import Session
 from sqlalchemy.sql.elements import ColumnElement
 
@@ -234,4 +234,172 @@ class AnalyticsRepository:
         )
 
         rows = self.db.execute(statement).all()
+        return [(row[0], row[1]) for row in rows]
+
+    def get_dashboard_overview(
+        self,
+        location: str | None,
+        employment_type: str | None,
+        start_date: datetime | None,
+        end_date: datetime | None,
+    ) -> tuple[int, int, int]:
+        filters = self._base_filters(
+            location,
+            employment_type,
+            start_date,
+            end_date,
+        )
+
+        statement = (
+            select(
+                func.count(distinct(Job.id)),
+                func.count(distinct(Job.company_id)),
+                func.count(distinct(JobSkill.skill_id)),
+            )
+            .select_from(Job)
+            .outerjoin(JobSkill, JobSkill.job_id == Job.id)
+            .where(*filters)
+        )
+
+        row = self.db.execute(statement).one()
+
+        return (
+            int(row[0] or 0),
+            int(row[1] or 0),
+            int(row[2] or 0),
+        )
+
+    def get_job_activity(
+        self,
+        location: str | None,
+        employment_type: str | None,
+        start_date: datetime | None,
+        end_date: datetime | None,
+    ) -> tuple[int, int]:
+        filters = self._base_filters(
+            location,
+            employment_type,
+            start_date,
+            end_date,
+        )
+
+        now = datetime.now(UTC)
+
+        last_7_days = now - timedelta(days=7)
+        last_30_days = now - timedelta(days=30)
+
+        statement = select(
+            func.count(case((Job.created_at >= last_7_days, Job.id))),
+            func.count(case((Job.created_at >= last_30_days, Job.id))),
+        ).where(*filters)
+
+        row = self.db.execute(statement).one()
+
+        return int(row[0] or 0), int(row[1] or 0)
+
+    def get_top_skills(
+        self,
+        location: str | None,
+        employment_type: str | None,
+        start_date: datetime | None,
+        end_date: datetime | None,
+    ) -> list[tuple[str, str | None, int]]:
+        filters = self._base_filters(
+            location,
+            employment_type,
+            start_date,
+            end_date,
+        )
+
+        statement = (
+            select(
+                Skill.name,
+                Skill.category,
+                func.count(distinct(Job.id)).label("job_count"),
+            )
+            .join(JobSkill, JobSkill.skill_id == Skill.id)
+            .join(Job, Job.id == JobSkill.job_id)
+            .where(*filters)
+            .group_by(Skill.id, Skill.name, Skill.category)
+            .order_by(
+                func.count(distinct(Job.id)).desc(),
+                Skill.name.asc(),
+            )
+            .limit(10)
+        )
+
+        rows = self.db.execute(statement).all()
+
+        return [(row[0], row[1], row[2]) for row in rows]
+
+    def get_top_locations(
+        self,
+        location: str | None,
+        employment_type: str | None,
+        start_date: datetime | None,
+        end_date: datetime | None,
+    ) -> list[tuple[str, int]]:
+        filters = self._base_filters(
+            location,
+            employment_type,
+            start_date,
+            end_date,
+        )
+
+        statement = (
+            select(
+                Job.location,
+                func.count(Job.id).label("job_count"),
+            )
+            .where(
+                *filters,
+                Job.location.is_not(None),
+                func.trim(Job.location) != "",
+            )
+            .group_by(Job.location)
+            .order_by(
+                func.count(Job.id).desc(),
+                Job.location.asc(),
+            )
+            .limit(10)
+        )
+
+        rows = self.db.execute(statement).all()
+
+        return [(cast(str, location), int(count)) for location, count in rows]
+
+    def get_employment_type_distribution(
+        self,
+        location: str | None,
+        employment_type: str | None,
+        start_date: datetime | None,
+        end_date: datetime | None,
+    ) -> list[tuple[str, int]]:
+        filters = self._base_filters(
+            location,
+            employment_type,
+            start_date,
+            end_date,
+        )
+
+        employment_label = func.coalesce(
+            func.nullif(func.trim(Job.employment_type), ""),
+            "Unspecified",
+        )
+
+        statement = (
+            select(
+                employment_label.label("employment_type"),
+                func.count(Job.id).label("job_count"),
+            )
+            .where(*filters)
+            .group_by(employment_label)
+            .order_by(
+                func.count(Job.id).desc(),
+                employment_label.asc(),
+            )
+        )
+
+        rows = self.db.execute(statement).all()
+
         return [(row[0], row[1]) for row in rows]

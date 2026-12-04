@@ -6,6 +6,12 @@ from sqlalchemy.orm import Session
 
 from app.repositories.analytics_repository import AnalyticsRepository
 from app.schemas.analytics import (
+    DashboardLocationItem,
+    DashboardOverview,
+    DashboardResponse,
+    DashboardSkillItem,
+    EmploymentTypeItem,
+    JobActivity,
     JobTrendsResponse,
     SkillCategoryItem,
     SkillCategoryResponse,
@@ -171,4 +177,84 @@ class AnalyticsService:
             granularity=granularity,
             items=items,
             total=sum(item.count for item in items),
+        )
+
+    def get_dashboard(
+        self,
+        location: str | None = None,
+        employment_type: str | None = None,
+        start_date: datetime | None = None,
+        end_date: datetime | None = None,
+    ) -> DashboardResponse:
+        total_jobs, total_companies, total_skills = (
+            self.repository.get_dashboard_overview(
+                location=location,
+                employment_type=employment_type,
+                start_date=start_date,
+                end_date=end_date,
+            )
+        )
+
+        last_7_days, last_30_days = self.repository.get_job_activity(
+            location=location,
+            employment_type=employment_type,
+            start_date=start_date,
+            end_date=end_date,
+        )
+
+        top_skills = [
+            DashboardSkillItem(
+                skill_name=name,
+                category=category,
+                job_count=count,
+            )
+            for name, category, count in self.repository.get_top_skills(
+                location=location,
+                employment_type=employment_type,
+                start_date=start_date,
+                end_date=end_date,
+            )
+        ]
+
+        top_locations = [
+            DashboardLocationItem(
+                location=location_name,
+                job_count=count,
+            )
+            for location_name, count in self.repository.get_top_locations(
+                location=location,
+                employment_type=employment_type,
+                start_date=start_date,
+                end_date=end_date,
+            )
+        ]
+
+        employment_types = [
+            EmploymentTypeItem(
+                employment_type=employment_type_name,
+                job_count=count,
+            )
+            for employment_type_name, count in (
+                self.repository.get_employment_type_distribution(
+                    location=location,
+                    employment_type=employment_type,
+                    start_date=start_date,
+                    end_date=end_date,
+                )
+            )
+        ]
+
+        return DashboardResponse(
+            overview=DashboardOverview(
+                total_jobs=total_jobs,
+                total_companies=total_companies,
+                total_skills=total_skills,
+            ),
+            job_activity=JobActivity(
+                last_7_days=last_7_days,
+                last_30_days=last_30_days,
+            ),
+            top_skills=top_skills,
+            top_locations=top_locations,
+            employment_types=employment_types,
         )
