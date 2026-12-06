@@ -228,14 +228,23 @@ def get_candidate_recommendations(
     page_size: int = Query(default=20, ge=1, le=100),
     db: Session = Depends(get_db),
 ) -> CandidateJobRecommendationResponse:
+    candidate_service = CandidateService(db)
+    recommendation_service = JobRecommendationService(db)
     try:
-        candidate = CandidateService(db).get_candidate(candidate_id)
+        candidate = candidate_service.get_candidate(candidate_id)
 
-        candidate_skills = [
-            candidate_skill.skill.name for candidate_skill in candidate.skills
-        ]
+        if not candidate.skills:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=(
+                    "Candidate has no skills. "
+                    "Add skills before requesting recommendations."
+                ),
+            )
 
-        return JobRecommendationService(db).recommend_for_candidate(
+        candidate_skills = candidate.skills
+
+        return recommendation_service.recommend_for_candidate(
             candidate_id=candidate_id,
             candidate_skills=candidate_skills,
             location=location,
@@ -244,7 +253,6 @@ def get_candidate_recommendations(
             page=page,
             page_size=page_size,
         )
-
     except CandidateNotFoundError:
         raise HTTPException(
             status_code=404,
