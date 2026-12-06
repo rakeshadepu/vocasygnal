@@ -74,11 +74,23 @@ class JobRecommendationRequest(BaseModel):
     )
 
 
+class SkillScoreBreakdown(BaseModel):
+    skill_name: str
+    matched: bool
+    proficiency: str | None
+    years_experience: float | None
+    proficiency_score: float
+    experience_score: float
+    requirement_weight: float
+    contribution_percentage: float
+
+
 class JobRecommendationItem(BaseModel):
     job: JobResponse
     match_percentage: float
     matched_skills: list[str]
     missing_skills: list[str]
+    skill_score_breakdown: list[SkillScoreBreakdown] = Field(default_factory=list)
 
 
 class JobRecommendationResponse(BaseModel):
