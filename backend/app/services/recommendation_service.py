@@ -1,5 +1,7 @@
+import heapq
 import math
 import uuid
+from datetime import datetime
 
 from sqlalchemy.orm import Session
 
@@ -176,27 +178,33 @@ class JobRecommendationService:
 
         candidate_skill_names = sorted(candidate_skill_map)
 
-        feedback_records = self.feedback_repository.get_all_by_candidate(candidate_id)
-
-        feedback_by_job = {
-            feedback.job_id: feedback.status for feedback in feedback_records
-        }
-
-        excluded_job_ids = {
-            job_id
-            for job_id, status in feedback_by_job.items()
-            if status in {"not_interested", "applied"}
-        }
-
         jobs = self.repository.get_matching_jobs(
             candidate_skills=candidate_skill_names,
             location=location,
             employment_type=employment_type,
         )
 
-        jobs = [job for job in jobs if job.id not in excluded_job_ids]
+        feedback_records = self.feedback_repository.get_by_candidate_and_jobs(
+            candidate_id,
+            [job.id for job in jobs],
+        )
 
-        recommendations: list[JobRecommendationItem] = []
+        feedback_by_job = {
+            feedback.job_id: feedback.status for feedback in feedback_records
+        }
+
+        jobs = [
+            job
+            for job in jobs
+            if feedback_by_job.get(job.id) not in {"not_interested", "applied"}
+        ]
+
+        top_recommendations: list[
+            tuple[float, float, int, datetime, int, JobRecommendationItem]
+        ] = []
+
+        total = 0
+        max_results = page * page_size
 
         for job in jobs:
             required_skill_map = {
@@ -286,31 +294,50 @@ class JobRecommendationService:
 
             personalization_reason = self._feedback_reason(feedback_status)
 
-            recommendations.append(
-                JobRecommendationItem(
-                    job=JobResponse.model_validate(job),
-                    match_percentage=round(match_percentage, 2),
-                    personalization_score=round(personalization_score, 2),
-                    personalization_reason=personalization_reason,
-                    matched_skills=sorted(matched_names),
-                    missing_skills=sorted(missing_names),
-                    skill_score_breakdown=breakdown,
-                )
+            recommendation = JobRecommendationItem(
+                job=JobResponse.model_validate(job),
+                match_percentage=round(match_percentage, 2),
+                personalization_score=round(personalization_score, 2),
+                personalization_reason=personalization_reason,
+                matched_skills=sorted(matched_names),
+                missing_skills=sorted(missing_names),
+                skill_score_breakdown=breakdown,
             )
 
-        recommendations.sort(
-            key=lambda item: (
-                item.personalization_score,
-                item.match_percentage,
-                len(item.matched_skills),
-                item.job.created_at,
-            ),
+            ranking_key = (
+                recommendation.personalization_score,
+                recommendation.match_percentage,
+                len(recommendation.matched_skills),
+                recommendation.job.created_at,
+            )
+
+            total += 1
+
+            heap_entry = (
+                ranking_key[0],
+                ranking_key[1],
+                ranking_key[2],
+                ranking_key[3],
+                -total,
+                recommendation,
+            )
+
+            if len(top_recommendations) < max_results:
+                heapq.heappush(top_recommendations, heap_entry)
+            else:
+                heapq.heappushpop(top_recommendations, heap_entry)
+
+        ranked_recommendations = sorted(
+            top_recommendations,
+            key=lambda item: item[:5],
             reverse=True,
         )
 
-        total = len(recommendations)
         start = (page - 1) * page_size
-        paginated_recommendations = recommendations[start : start + page_size]
+
+        paginated_recommendations = [
+            item[5] for item in ranked_recommendations[start : start + page_size]
+        ]
 
         return CandidateJobRecommendationResponse(
             candidate_id=candidate_id,

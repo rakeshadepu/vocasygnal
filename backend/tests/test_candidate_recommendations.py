@@ -45,25 +45,60 @@ def test_candidate_recommendations_without_skills(client):
 
 def test_candidate_recommendations_pagination(client):
     candidate = create_candidate(client)
-
     add_skill(client, candidate["id"], "Python")
 
-    response = client.get(
-        f"/api/v1/candidates/{candidate['id']}/recommendations",
-        params={
-            "page": 1,
-            "page_size": 5,
-            "min_match": 50,
-        },
+    company = create_company(client)
+
+    for index in range(3):
+        response = client.post(
+            "/api/v1/jobs",
+            json={
+                "company_id": company["id"],
+                "title": f"Python Developer {index}",
+                "description": (
+                    "Python developer with SQL, FastAPI and backend engineering "
+                    "experience."
+                ),
+                "location": "Berlin",
+                "employment_type": "Working Student",
+                "source": "test",
+                "external_id": f"pagination-job-{index}",
+            },
+        )
+        assert response.status_code == 201
+
+    endpoint = f"/api/v1/candidates/{candidate['id']}/recommendations"
+
+    full_response = client.get(
+        endpoint,
+        params={"page": 1, "page_size": 20, "min_match": 0},
+    )
+    page_one_response = client.get(
+        endpoint,
+        params={"page": 1, "page_size": 2, "min_match": 0},
+    )
+    page_two_response = client.get(
+        endpoint,
+        params={"page": 2, "page_size": 2, "min_match": 0},
     )
 
-    assert response.status_code == 200
+    assert full_response.status_code == 200
+    assert page_one_response.status_code == 200
+    assert page_two_response.status_code == 200
 
-    data = response.json()
+    full_data = full_response.json()
+    page_one_data = page_one_response.json()
+    page_two_data = page_two_response.json()
 
-    assert data["page"] == 1
-    assert data["page_size"] == 5
-    assert len(data["items"]) <= 5
+    full_ids = [item["job"]["id"] for item in full_data["items"]]
+    paginated_ids = [
+        item["job"]["id"] for item in page_one_data["items"] + page_two_data["items"]
+    ]
+
+    assert full_data["total"] == 3
+    assert page_one_data["total"] == full_data["total"]
+    assert page_two_data["total"] == full_data["total"]
+    assert full_ids == paginated_ids
 
 
 def test_candidate_recommendations_invalid_min_match(client):

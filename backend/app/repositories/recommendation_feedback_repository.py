@@ -33,6 +33,34 @@ class RecommendationFeedbackRepository:
 
         return list(self.db.scalars(statement).all())
 
+    def get_recommendation_feedback(
+        self,
+        candidate_id: uuid.UUID,
+    ) -> list[RecommendationFeedback]:
+        statement = select(RecommendationFeedback).where(
+            RecommendationFeedback.candidate_id == candidate_id,
+            RecommendationFeedback.status.in_(
+                ["interested", "saved", "not_interested", "applied"]
+            ),
+        )
+
+        return list(self.db.scalars(statement).all())
+
+    def get_by_candidate_and_jobs(
+        self,
+        candidate_id: uuid.UUID,
+        job_ids: list[uuid.UUID],
+    ) -> list[RecommendationFeedback]:
+        if not job_ids:
+            return []
+
+        statement = select(RecommendationFeedback).where(
+            RecommendationFeedback.candidate_id == candidate_id,
+            RecommendationFeedback.job_id.in_(job_ids),
+        )
+
+        return list(self.db.scalars(statement).all())
+
     def create(
         self,
         candidate_id: uuid.UUID,
