@@ -13,6 +13,11 @@ from app.schemas.candidate import (
     CandidateUpdate,
 )
 from app.schemas.job import CandidateJobRecommendationResponse
+from app.schemas.recommendation_feedback import (
+    RecommendationFeedbackCreate,
+    RecommendationFeedbackListResponse,
+    RecommendationFeedbackResponse,
+)
 from app.services.candidate_service import (
     CandidateAlreadyExistsError,
     CandidateNotFoundError,
@@ -20,6 +25,12 @@ from app.services.candidate_service import (
     CandidateSkillNotFoundError,
     DuplicateCandidateSkillError,
     UnsupportedSkillError,
+)
+from app.services.recommendation_feedback_service import (
+    FeedbackCandidateNotFoundError,
+    FeedbackJobNotFoundError,
+    RecommendationFeedbackNotFoundError,
+    RecommendationFeedbackService,
 )
 from app.services.recommendation_service import (
     JobRecommendationService,
@@ -263,4 +274,102 @@ def get_candidate_recommendations(
         raise HTTPException(
             status_code=422,
             detail="Candidate has no recognized skills",
+        ) from None
+
+
+@router.put(
+    "/{candidate_id}/feedback/{job_id}",
+    response_model=RecommendationFeedbackResponse,
+)
+def set_recommendation_feedback(
+    candidate_id: uuid.UUID,
+    job_id: uuid.UUID,
+    data: RecommendationFeedbackCreate,
+    db: Session = Depends(get_db),
+) -> RecommendationFeedbackResponse:
+    try:
+        feedback = RecommendationFeedbackService(db).set_feedback(
+            candidate_id,
+            job_id,
+            data,
+        )
+        return RecommendationFeedbackResponse.model_validate(feedback)
+
+    except FeedbackCandidateNotFoundError:
+        raise HTTPException(
+            status_code=404,
+            detail="Candidate not found",
+        ) from None
+
+    except FeedbackJobNotFoundError:
+        raise HTTPException(
+            status_code=404,
+            detail="Job not found",
+        ) from None
+
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail=str(exc),
+        ) from None
+
+
+@router.get(
+    "/{candidate_id}/feedback",
+    response_model=RecommendationFeedbackListResponse,
+)
+def get_recommendation_feedback(
+    candidate_id: uuid.UUID,
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+    db: Session = Depends(get_db),
+) -> RecommendationFeedbackListResponse:
+    try:
+        items, total = RecommendationFeedbackService(db).get_feedback(
+            candidate_id,
+            page,
+            page_size,
+        )
+
+        return RecommendationFeedbackListResponse(
+            items=[
+                RecommendationFeedbackResponse.model_validate(item) for item in items
+            ],
+            total=total,
+            page=page,
+            page_size=page_size,
+        )
+
+    except FeedbackCandidateNotFoundError:
+        raise HTTPException(
+            status_code=404,
+            detail="Candidate not found",
+        ) from None
+
+
+@router.delete(
+    "/{candidate_id}/feedback/{job_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def delete_recommendation_feedback(
+    candidate_id: uuid.UUID,
+    job_id: uuid.UUID,
+    db: Session = Depends(get_db),
+) -> None:
+    try:
+        RecommendationFeedbackService(db).delete_feedback(
+            candidate_id,
+            job_id,
+        )
+
+    except FeedbackCandidateNotFoundError:
+        raise HTTPException(
+            status_code=404,
+            detail="Candidate not found",
+        ) from None
+
+    except RecommendationFeedbackNotFoundError:
+        raise HTTPException(
+            status_code=404,
+            detail="Feedback not found",
         ) from None
