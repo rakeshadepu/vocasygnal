@@ -18,6 +18,7 @@ from app.db.base import Base
 if TYPE_CHECKING:
     from app.models.company import Company
     from app.models.job_skill import JobSkill
+    from app.models.recommendation_feedback import RecommendationFeedback
 
 
 class Job(Base):
@@ -97,6 +98,11 @@ class Job(Base):
     )
 
     skills: Mapped[list["JobSkill"]] = relationship(
+        back_populates="job",
+        cascade="all, delete-orphan",
+    )
+
+    feedback: Mapped[list["RecommendationFeedback"]] = relationship(
         back_populates="job",
         cascade="all, delete-orphan",
     )
