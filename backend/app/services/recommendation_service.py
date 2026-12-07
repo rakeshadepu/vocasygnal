@@ -4,6 +4,9 @@ import uuid
 from sqlalchemy.orm import Session
 
 from app.models.candidate_skill import CandidateSkill
+from app.repositories.recommendation_feedback_repository import (
+    RecommendationFeedbackRepository,
+)
 from app.repositories.recommendation_repository import (
     RecommendationRepository,
 )
@@ -25,6 +28,7 @@ class NoRecognizedCandidateSkillsError(Exception):
 class JobRecommendationService:
     def __init__(self, db: Session) -> None:
         self.repository = RecommendationRepository(db)
+        self.feedback_repository = RecommendationFeedbackRepository(db)
 
     def recommend_jobs(
         self,
@@ -74,6 +78,8 @@ class JobRecommendationService:
                 JobRecommendationItem(
                     job=JobResponse.model_validate(job),
                     match_percentage=round(match_percentage, 2),
+                    personalization_score=round(match_percentage, 2),
+                    personalization_reason=None,
                     matched_skills=sorted(
                         required_skill_map[name] for name in matched_names
                     ),
@@ -126,6 +132,28 @@ class JobRecommendationService:
         normalized_confidence = max(0.0, min(confidence, 1.0))
         return 1.0 + normalized_confidence
 
+    @staticmethod
+    def _feedback_boost(status: str | None) -> float:
+        if status is None:
+            return 0.0
+
+        boosts = {
+            "interested": 5.0,
+            "saved": 10.0,
+        }
+        return boosts.get(status, 0.0)
+
+    @staticmethod
+    def _feedback_reason(status: str | None) -> str | None:
+        if status is None:
+            return None
+
+        reasons = {
+            "interested": "You expressed interest in this job",
+            "saved": "You saved this job",
+        }
+        return reasons.get(status)
+
     def recommend_for_candidate(
         self,
         *,
@@ -148,11 +176,25 @@ class JobRecommendationService:
 
         candidate_skill_names = sorted(candidate_skill_map)
 
+        feedback_records = self.feedback_repository.get_all_by_candidate(candidate_id)
+
+        feedback_by_job = {
+            feedback.job_id: feedback.status for feedback in feedback_records
+        }
+
+        excluded_job_ids = {
+            job_id
+            for job_id, status in feedback_by_job.items()
+            if status in {"not_interested", "applied"}
+        }
+
         jobs = self.repository.get_matching_jobs(
             candidate_skills=candidate_skill_names,
             location=location,
             employment_type=employment_type,
         )
+
+        jobs = [job for job in jobs if job.id not in excluded_job_ids]
 
         recommendations: list[JobRecommendationItem] = []
 
@@ -169,6 +211,7 @@ class JobRecommendationService:
                 self._requirement_weight(association.confidence)
                 for association in required_skill_map.values()
             )
+
             total_weighted_score = 0.0
             matched_names: list[str] = []
             missing_names: list[str] = []
@@ -177,7 +220,6 @@ class JobRecommendationService:
             for normalized_name, association in required_skill_map.items():
                 skill = association.skill
                 requirement_weight = self._requirement_weight(association.confidence)
-                total_requirement_weight += requirement_weight
 
                 candidate_skill = candidate_skill_map.get(normalized_name)
 
@@ -234,10 +276,22 @@ class JobRecommendationService:
             if match_percentage < min_match:
                 continue
 
+            feedback_status = feedback_by_job.get(job.id)
+            feedback_boost = self._feedback_boost(feedback_status)
+
+            personalization_score = min(
+                100.0,
+                match_percentage + feedback_boost,
+            )
+
+            personalization_reason = self._feedback_reason(feedback_status)
+
             recommendations.append(
                 JobRecommendationItem(
                     job=JobResponse.model_validate(job),
                     match_percentage=round(match_percentage, 2),
+                    personalization_score=round(personalization_score, 2),
+                    personalization_reason=personalization_reason,
                     matched_skills=sorted(matched_names),
                     missing_skills=sorted(missing_names),
                     skill_score_breakdown=breakdown,
@@ -246,6 +300,7 @@ class JobRecommendationService:
 
         recommendations.sort(
             key=lambda item: (
+                item.personalization_score,
                 item.match_percentage,
                 len(item.matched_skills),
                 item.job.created_at,

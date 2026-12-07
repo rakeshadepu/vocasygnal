@@ -21,6 +21,18 @@ class RecommendationFeedbackRepository:
         )
         return self.db.scalar(statement)
 
+    def get_all_by_candidate(
+        self,
+        candidate_id: uuid.UUID,
+    ) -> list[RecommendationFeedback]:
+        statement = (
+            select(RecommendationFeedback)
+            .where(RecommendationFeedback.candidate_id == candidate_id)
+            .order_by(RecommendationFeedback.updated_at.desc())
+        )
+
+        return list(self.db.scalars(statement).all())
+
     def create(
         self,
         candidate_id: uuid.UUID,

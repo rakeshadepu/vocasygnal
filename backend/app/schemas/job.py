@@ -88,6 +88,8 @@ class SkillScoreBreakdown(BaseModel):
 class JobRecommendationItem(BaseModel):
     job: JobResponse
     match_percentage: float
+    personalization_score: float
+    personalization_reason: str | None = None
     matched_skills: list[str]
     missing_skills: list[str]
     skill_score_breakdown: list[SkillScoreBreakdown] = Field(default_factory=list)

@@ -1,5 +1,7 @@
 import uuid
 
+import pytest
+
 from tests.test_candidates import add_skill, create_candidate
 from tests.test_jobs import create_company, create_job
 
@@ -73,3 +75,119 @@ def test_candidate_recommendations_invalid_min_match(client):
     )
 
     assert response.status_code == 422
+
+
+@pytest.mark.parametrize(
+    ("feedback_status", "should_be_recommended"),
+    [
+        ("not_interested", False),
+        ("applied", False),
+        ("interested", True),
+        ("saved", True),
+    ],
+)
+def test_candidate_recommendations_respect_feedback(
+    client,
+    feedback_status,
+    should_be_recommended,
+):
+    candidate = create_candidate(client)
+    add_skill(client, candidate["id"], "Python")
+
+    company = create_company(client)
+    job = create_job(client, company["id"]).json()
+
+    feedback_response = client.put(
+        f"/api/v1/candidates/{candidate['id']}/feedback/{job['id']}",
+        json={"status": feedback_status},
+    )
+
+    assert feedback_response.status_code == 200
+
+    response = client.get(f"/api/v1/candidates/{candidate['id']}/recommendations")
+
+    assert response.status_code == 200
+
+    recommended_job_ids = [item["job"]["id"] for item in response.json()["items"]]
+
+    if should_be_recommended:
+        assert job["id"] in recommended_job_ids
+    else:
+        assert job["id"] not in recommended_job_ids
+
+
+def test_feedback_from_another_candidate_does_not_affect_recommendations(
+    client,
+):
+    candidate = create_candidate(client)
+    another_candidate = create_candidate(
+        client,
+        email="another-candidate@example.com",
+    )
+
+    add_skill(client, candidate["id"], "Python")
+
+    company = create_company(client)
+    job = create_job(client, company["id"]).json()
+
+    feedback_response = client.put(
+        (f"/api/v1/candidates/{another_candidate['id']}/feedback/{job['id']}"),
+        json={"status": "not_interested"},
+    )
+
+    assert feedback_response.status_code == 200
+
+    response = client.get(f"/api/v1/candidates/{candidate['id']}/recommendations")
+
+    assert response.status_code == 200
+
+    recommended_job_ids = [item["job"]["id"] for item in response.json()["items"]]
+
+    assert job["id"] in recommended_job_ids
+
+
+def test_positive_feedback_improves_recommendation_ranking(client):
+    candidate = create_candidate(client)
+    add_skill(client, candidate["id"], "Python")
+
+    company = create_company(client)
+
+    create_job(client, company["id"])
+
+    second_job_response = client.post(
+        "/api/v1/jobs",
+        json={
+            "company_id": company["id"],
+            "title": "Python Backend Engineer",
+            "description": (
+                "Python developer with SQL, FastAPI and backend engineering experience."
+            ),
+            "location": "Berlin",
+            "employment_type": "Working Student",
+            "source": "test",
+            "external_id": "test-job-003",
+        },
+    )
+
+    assert second_job_response.status_code == 201
+    second_job = second_job_response.json()
+
+    feedback_response = client.put(
+        f"/api/v1/candidates/{candidate['id']}/feedback/{second_job['id']}",
+        json={"status": "saved"},
+    )
+
+    assert feedback_response.status_code == 200
+
+    response = client.get(f"/api/v1/candidates/{candidate['id']}/recommendations")
+
+    assert response.status_code == 200
+
+    recommendations = response.json()["items"]
+
+    assert recommendations[0]["job"]["id"] == second_job["id"]
+    assert (
+        recommendations[0]["personalization_score"]
+        > (recommendations[0]["match_percentage"])
+    )
+    assert recommendations[0]["personalization_reason"] == "You saved this job"
