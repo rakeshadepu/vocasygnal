@@ -13,6 +13,9 @@ from app.schemas.candidate import (
     CandidateUpdate,
 )
 from app.schemas.job import CandidateJobRecommendationResponse
+from app.schemas.recommendation_evaluation import (
+    RecommendationEvaluationResponse,
+)
 from app.schemas.recommendation_feedback import (
     RecommendationFeedbackCreate,
     RecommendationFeedbackListResponse,
@@ -25,6 +28,9 @@ from app.services.candidate_service import (
     CandidateSkillNotFoundError,
     DuplicateCandidateSkillError,
     UnsupportedSkillError,
+)
+from app.services.recommendation_evaluation_service import (
+    RecommendationEvaluationService,
 )
 from app.services.recommendation_feedback_service import (
     FeedbackCandidateNotFoundError,
@@ -264,6 +270,34 @@ def get_candidate_recommendations(
             page=page,
             page_size=page_size,
         )
+    except CandidateNotFoundError:
+        raise HTTPException(
+            status_code=404,
+            detail="Candidate not found",
+        ) from None
+
+    except NoRecognizedCandidateSkillsError:
+        raise HTTPException(
+            status_code=422,
+            detail="Candidate has no recognized skills",
+        ) from None
+
+
+@router.get(
+    "/{candidate_id}/recommendations/evaluation",
+    response_model=RecommendationEvaluationResponse,
+)
+def evaluate_candidate_recommendations(
+    candidate_id: uuid.UUID,
+    k: int = Query(default=10, ge=1, le=100),
+    db: Session = Depends(get_db),
+) -> RecommendationEvaluationResponse:
+    try:
+        return RecommendationEvaluationService(db).evaluate(
+            candidate_id=candidate_id,
+            k=k,
+        )
+
     except CandidateNotFoundError:
         raise HTTPException(
             status_code=404,
