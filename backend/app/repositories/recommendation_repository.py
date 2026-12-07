@@ -16,15 +16,22 @@ class RecommendationRepository:
         location: str | None = None,
         employment_type: str | None = None,
     ) -> list[Job]:
+        matching_skill_exists = (
+            select(JobSkill.id)
+            .join(Skill, Skill.id == JobSkill.skill_id)
+            .where(
+                JobSkill.job_id == Job.id,
+                Skill.normalized_name.in_(candidate_skills),
+            )
+            .exists()
+        )
+
         statement = (
             select(Job)
-            .join(JobSkill, JobSkill.job_id == Job.id)
-            .join(Skill, Skill.id == JobSkill.skill_id)
-            .where(Skill.normalized_name.in_(candidate_skills))
+            .where(matching_skill_exists)
             .options(
                 selectinload(Job.skills).joinedload(JobSkill.skill),
             )
-            .distinct()
         )
 
         if location:
