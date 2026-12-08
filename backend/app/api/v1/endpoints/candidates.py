@@ -24,6 +24,7 @@ from app.schemas.recommendation_feedback import (
     RecommendationFeedbackListResponse,
     RecommendationFeedbackResponse,
 )
+from app.schemas.skill_gap import CandidateSkillGapResponse
 from app.services.candidate_service import (
     CandidateAlreadyExistsError,
     CandidateNotFoundError,
@@ -273,6 +274,53 @@ def get_candidate_recommendations(
             page=page,
             page_size=page_size,
         )
+    except CandidateNotFoundError:
+        raise HTTPException(
+            status_code=404,
+            detail="Candidate not found",
+        ) from None
+
+    except NoRecognizedCandidateSkillsError:
+        raise HTTPException(
+            status_code=422,
+            detail="Candidate has no recognized skills",
+        ) from None
+
+
+@router.get(
+    "/{candidate_id}/skill-gaps",
+    response_model=CandidateSkillGapResponse,
+)
+def get_candidate_skill_gaps(
+    candidate_id: uuid.UUID,
+    location: str | None = None,
+    employment_type: str | None = None,
+    min_match: float = Query(default=0, ge=0, le=100),
+    db: Session = Depends(get_db),
+) -> CandidateSkillGapResponse:
+    candidate_service = CandidateService(db)
+    recommendation_service = JobRecommendationService(db)
+
+    try:
+        candidate = candidate_service.get_candidate(candidate_id)
+
+        if not candidate.skills:
+            raise HTTPException(
+                status_code=422,
+                detail=(
+                    "Candidate has no skills. "
+                    "Add skills before requesting skill gap analysis."
+                ),
+            )
+
+        return recommendation_service.analyze_candidate_skill_gaps(
+            candidate_id=candidate_id,
+            candidate_skills=candidate.skills,
+            location=location,
+            employment_type=employment_type,
+            min_match=min_match,
+        )
+
     except CandidateNotFoundError:
         raise HTTPException(
             status_code=404,

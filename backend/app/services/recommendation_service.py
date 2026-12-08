@@ -2,6 +2,7 @@ import heapq
 import math
 import uuid
 from datetime import datetime
+from typing import TypedDict
 
 from sqlalchemy.orm import Session
 
@@ -25,11 +26,20 @@ from app.schemas.recommendation_explanation import (
     RecommendationExplanationResponse,
     RecommendationPersonalizationExplanation,
 )
+from app.schemas.skill_gap import (
+    CandidateSkillGapResponse,
+    SkillGapItem,
+)
 from app.skills.extractor import extract_skills
 
 
 class NoRecognizedCandidateSkillsError(Exception):
     pass
+
+
+class SkillGapAggregate(TypedDict):
+    count: int
+    example_jobs: list[JobResponse]
 
 
 class JobRecommendationService:
@@ -453,4 +463,110 @@ class JobRecommendationService:
             page_size=page_size,
             total_pages=math.ceil(total / page_size),
             items=paginated_recommendations,
+        )
+
+    def analyze_candidate_skill_gaps(
+        self,
+        *,
+        candidate_id: uuid.UUID,
+        candidate_skills: list[CandidateSkill],
+        location: str | None,
+        employment_type: str | None,
+        min_match: float,
+    ) -> CandidateSkillGapResponse:
+        candidate_skill_map = {
+            item.skill.normalized_name: item
+            for item in candidate_skills
+            if item.skill.name.strip()
+        }
+
+        if not candidate_skill_map:
+            raise NoRecognizedCandidateSkillsError()
+
+        jobs = self.repository.get_matching_jobs(
+            candidate_skills=sorted(candidate_skill_map),
+            location=location,
+            employment_type=employment_type,
+        )
+
+        feedback_records = self.feedback_repository.get_by_candidate_and_jobs(
+            candidate_id,
+            [job.id for job in jobs],
+        )
+
+        feedback_by_job = {
+            feedback.job_id: feedback.status for feedback in feedback_records
+        }
+
+        skill_gap_data: dict[str, SkillGapAggregate] = {}
+        jobs_analyzed = 0
+
+        for job in jobs:
+            if feedback_by_job.get(job.id) in {"not_interested", "applied"}:
+                continue
+
+            recommendation = self._calculate_candidate_job_match(
+                job=job,
+                candidate_skill_map=candidate_skill_map,
+            )
+
+            if recommendation is None:
+                continue
+
+            if recommendation.match_percentage < min_match:
+                continue
+
+            jobs_analyzed += 1
+
+            for skill in recommendation.missing_skills:
+                if skill not in skill_gap_data:
+                    skill_gap_data[skill] = {
+                        "count": 0,
+                        "example_jobs": [],
+                    }
+
+                skill_gap_data[skill]["count"] += 1
+
+                if len(skill_gap_data[skill]["example_jobs"]) < 3:
+                    skill_gap_data[skill]["example_jobs"].append(
+                        JobResponse.model_validate(job)
+                    )
+
+        skill_gaps = []
+
+        for skill_name, data in skill_gap_data.items():
+            count = data["count"]
+            demand_percentage = round(count / jobs_analyzed * 100, 2)
+
+            if demand_percentage >= 60:
+                priority = "high"
+            elif demand_percentage >= 30:
+                priority = "medium"
+            else:
+                priority = "low"
+
+            skill_gaps.append(
+                SkillGapItem(
+                    skill_name=skill_name,
+                    jobs_requiring_skill=count,
+                    demand_percentage=demand_percentage,
+                    priority=priority,
+                    example_jobs=data["example_jobs"],
+                )
+            )
+
+        skill_gaps.sort(
+            key=lambda item: (
+                item.jobs_requiring_skill,
+                item.demand_percentage,
+                item.skill_name.casefold(),
+            ),
+            reverse=True,
+        )
+
+        return CandidateSkillGapResponse(
+            candidate_id=candidate_id,
+            candidate_skills=sorted(item.skill.name for item in candidate_skills),
+            jobs_analyzed=jobs_analyzed,
+            skill_gaps=skill_gaps,
         )
