@@ -6,6 +6,7 @@ from datetime import datetime
 from sqlalchemy.orm import Session
 
 from app.models.candidate_skill import CandidateSkill
+from app.models.job import Job
 from app.repositories.recommendation_feedback_repository import (
     RecommendationFeedbackRepository,
 )
@@ -19,6 +20,10 @@ from app.schemas.job import (
     JobRecommendationResponse,
     JobResponse,
     SkillScoreBreakdown,
+)
+from app.schemas.recommendation_explanation import (
+    RecommendationExplanationResponse,
+    RecommendationPersonalizationExplanation,
 )
 from app.skills.extractor import extract_skills
 
@@ -156,6 +161,182 @@ class JobRecommendationService:
         }
         return reasons.get(status)
 
+    def _calculate_candidate_job_match(
+        self,
+        *,
+        job: Job,
+        candidate_skill_map: dict[str, CandidateSkill],
+    ) -> JobRecommendationItem | None:
+        required_skill_map = {
+            association.skill.normalized_name: association for association in job.skills
+        }
+
+        if not required_skill_map:
+            return None
+
+        total_requirement_weight = sum(
+            self._requirement_weight(association.confidence)
+            for association in required_skill_map.values()
+        )
+
+        if total_requirement_weight == 0:
+            return None
+
+        total_weighted_score = 0.0
+        matched_names: list[str] = []
+        missing_names: list[str] = []
+        breakdown: list[SkillScoreBreakdown] = []
+
+        for normalized_name, association in required_skill_map.items():
+            skill = association.skill
+            requirement_weight = self._requirement_weight(association.confidence)
+
+            candidate_skill = candidate_skill_map.get(normalized_name)
+
+            if candidate_skill is None:
+                missing_names.append(skill.name)
+
+                breakdown.append(
+                    SkillScoreBreakdown(
+                        skill_name=skill.name,
+                        matched=False,
+                        proficiency=None,
+                        years_experience=None,
+                        proficiency_score=0.0,
+                        experience_score=0.0,
+                        requirement_weight=round(requirement_weight, 3),
+                        contribution_percentage=0.0,
+                    )
+                )
+                continue
+
+            matched_names.append(skill.name)
+
+            proficiency_score = self._proficiency_score(candidate_skill.proficiency)
+            experience_score = self._experience_score(candidate_skill.years_experience)
+
+            readiness_score = 0.70 * proficiency_score + 0.30 * experience_score
+            weighted_contribution = readiness_score * requirement_weight
+            total_weighted_score += weighted_contribution
+
+            breakdown.append(
+                SkillScoreBreakdown(
+                    skill_name=skill.name,
+                    matched=True,
+                    proficiency=candidate_skill.proficiency,
+                    years_experience=candidate_skill.years_experience,
+                    proficiency_score=round(proficiency_score * 100, 2),
+                    experience_score=round(experience_score * 100, 2),
+                    requirement_weight=round(requirement_weight, 3),
+                    contribution_percentage=round(
+                        weighted_contribution / total_requirement_weight * 100,
+                        2,
+                    ),
+                )
+            )
+
+        match_percentage = total_weighted_score / total_requirement_weight * 100
+
+        return JobRecommendationItem(
+            job=JobResponse.model_validate(job),
+            match_percentage=round(match_percentage, 2),
+            personalization_score=round(match_percentage, 2),
+            personalization_reason=None,
+            matched_skills=sorted(matched_names),
+            missing_skills=sorted(missing_names),
+            skill_score_breakdown=breakdown,
+        )
+
+    def explain_candidate_job(
+        self,
+        *,
+        candidate_id: uuid.UUID,
+        candidate_skills: list[CandidateSkill],
+        job_id: uuid.UUID,
+    ) -> RecommendationExplanationResponse | None:
+        candidate_skill_map = {
+            item.skill.normalized_name: item
+            for item in candidate_skills
+            if item.skill.name.strip()
+        }
+
+        if not candidate_skill_map:
+            raise NoRecognizedCandidateSkillsError()
+
+        job = self.repository.get_job_with_skills(job_id)
+
+        if job is None:
+            return None
+
+        recommendation = self._calculate_candidate_job_match(
+            job=job,
+            candidate_skill_map=candidate_skill_map,
+        )
+
+        if recommendation is None:
+            return None
+
+        feedback = self.feedback_repository.get_by_candidate_and_job(
+            candidate_id,
+            job_id,
+        )
+
+        feedback_status = feedback.status if feedback else None
+
+        feedback_boost = self._feedback_boost(feedback_status)
+
+        personalization_score = round(
+            min(100.0, recommendation.match_percentage + feedback_boost),
+            2,
+        )
+
+        excluded = feedback_status in {"not_interested", "applied"}
+
+        exclusion_reasons = {
+            "not_interested": "You marked this job as not interested.",
+            "applied": "You have already applied for this job.",
+        }
+
+        exclusion_reason = (
+            exclusion_reasons.get(feedback_status)
+            if feedback_status is not None
+            else None
+        )
+
+        if excluded and exclusion_reason is not None:
+            summary = exclusion_reason
+        elif recommendation.match_percentage >= 80:
+            summary = "Strong match based on your skills, proficiency, and experience."
+        elif recommendation.match_percentage >= 50:
+            summary = "Moderate match. Some required skills or experience are missing."
+        else:
+            summary = "Low match. Consider developing the missing skills."
+
+        return RecommendationExplanationResponse(
+            candidate_id=candidate_id,
+            job=JobResponse.model_validate(job),
+            match_percentage=recommendation.match_percentage,
+            personalization_score=personalization_score,
+            summary=summary,
+            matched_skills=recommendation.matched_skills,
+            missing_skills=recommendation.missing_skills,
+            skill_score_breakdown=recommendation.skill_score_breakdown,
+            scoring_method=(
+                "Each matched skill uses 70% proficiency and 30% experience. "
+                "The resulting readiness score is multiplied by the job "
+                "requirement weight. Missing skills contribute zero."
+            ),
+            personalization=RecommendationPersonalizationExplanation(
+                feedback_status=feedback_status,
+                feedback_boost=feedback_boost,
+                base_match_score=recommendation.match_percentage,
+                final_personalization_score=personalization_score,
+                reason=self._feedback_reason(feedback_status),
+                excluded_from_recommendations=excluded,
+                exclusion_reason=exclusion_reason,
+            ),
+        )
+
     def recommend_for_candidate(
         self,
         *,
@@ -207,101 +388,26 @@ class JobRecommendationService:
         max_results = page * page_size
 
         for job in jobs:
-            required_skill_map = {
-                association.skill.normalized_name: association
-                for association in job.skills
-            }
-
-            if not required_skill_map:
-                continue
-
-            total_requirement_weight = sum(
-                self._requirement_weight(association.confidence)
-                for association in required_skill_map.values()
+            recommendation = self._calculate_candidate_job_match(
+                job=job,
+                candidate_skill_map=candidate_skill_map,
             )
 
-            total_weighted_score = 0.0
-            matched_names: list[str] = []
-            missing_names: list[str] = []
-            breakdown: list[SkillScoreBreakdown] = []
-
-            for normalized_name, association in required_skill_map.items():
-                skill = association.skill
-                requirement_weight = self._requirement_weight(association.confidence)
-
-                candidate_skill = candidate_skill_map.get(normalized_name)
-
-                if candidate_skill is None:
-                    missing_names.append(skill.name)
-
-                    breakdown.append(
-                        SkillScoreBreakdown(
-                            skill_name=skill.name,
-                            matched=False,
-                            proficiency=None,
-                            years_experience=None,
-                            proficiency_score=0.0,
-                            experience_score=0.0,
-                            requirement_weight=round(requirement_weight, 3),
-                            contribution_percentage=0.0,
-                        )
-                    )
-                    continue
-
-                matched_names.append(skill.name)
-
-                proficiency_score = self._proficiency_score(candidate_skill.proficiency)
-                experience_score = self._experience_score(
-                    candidate_skill.years_experience
-                )
-
-                readiness_score = 0.70 * proficiency_score + 0.30 * experience_score
-
-                weighted_contribution = readiness_score * requirement_weight
-                total_weighted_score += weighted_contribution
-
-                breakdown.append(
-                    SkillScoreBreakdown(
-                        skill_name=skill.name,
-                        matched=True,
-                        proficiency=candidate_skill.proficiency,
-                        years_experience=candidate_skill.years_experience,
-                        proficiency_score=round(proficiency_score * 100, 2),
-                        experience_score=round(experience_score * 100, 2),
-                        requirement_weight=round(requirement_weight, 3),
-                        contribution_percentage=round(
-                            weighted_contribution / total_requirement_weight * 100,
-                            2,
-                        ),
-                    )
-                )
-
-            if total_requirement_weight == 0:
+            if recommendation is None:
                 continue
 
-            match_percentage = total_weighted_score / total_requirement_weight * 100
-
-            if match_percentage < min_match:
+            if recommendation.match_percentage < min_match:
                 continue
 
             feedback_status = feedback_by_job.get(job.id)
             feedback_boost = self._feedback_boost(feedback_status)
 
-            personalization_score = min(
-                100.0,
-                match_percentage + feedback_boost,
+            recommendation.personalization_score = round(
+                min(100.0, recommendation.match_percentage + feedback_boost),
+                2,
             )
-
-            personalization_reason = self._feedback_reason(feedback_status)
-
-            recommendation = JobRecommendationItem(
-                job=JobResponse.model_validate(job),
-                match_percentage=round(match_percentage, 2),
-                personalization_score=round(personalization_score, 2),
-                personalization_reason=personalization_reason,
-                matched_skills=sorted(matched_names),
-                missing_skills=sorted(missing_names),
-                skill_score_breakdown=breakdown,
+            recommendation.personalization_reason = self._feedback_reason(
+                feedback_status
             )
 
             ranking_key = (
