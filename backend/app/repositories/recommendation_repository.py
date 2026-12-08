@@ -1,3 +1,5 @@
+import uuid
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
@@ -9,6 +11,15 @@ from app.models.skill import Skill
 class RecommendationRepository:
     def __init__(self, db: Session) -> None:
         self.db = db
+
+    def get_job_with_skills(self, job_id: uuid.UUID) -> Job | None:
+        statement = (
+            select(Job)
+            .where(Job.id == job_id)
+            .options(selectinload(Job.skills).joinedload(JobSkill.skill))
+        )
+
+        return self.db.scalar(statement)
 
     def get_matching_jobs(
         self,

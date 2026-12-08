@@ -16,6 +16,9 @@ from app.schemas.job import CandidateJobRecommendationResponse
 from app.schemas.recommendation_evaluation import (
     RecommendationEvaluationResponse,
 )
+from app.schemas.recommendation_explanation import (
+    RecommendationExplanationResponse,
+)
 from app.schemas.recommendation_feedback import (
     RecommendationFeedbackCreate,
     RecommendationFeedbackListResponse,
@@ -270,6 +273,57 @@ def get_candidate_recommendations(
             page=page,
             page_size=page_size,
         )
+    except CandidateNotFoundError:
+        raise HTTPException(
+            status_code=404,
+            detail="Candidate not found",
+        ) from None
+
+    except NoRecognizedCandidateSkillsError:
+        raise HTTPException(
+            status_code=422,
+            detail="Candidate has no recognized skills",
+        ) from None
+
+
+@router.get(
+    "/{candidate_id}/recommendations/{job_id}/explanation",
+    response_model=RecommendationExplanationResponse,
+)
+def get_candidate_job_explanation(
+    candidate_id: uuid.UUID,
+    job_id: uuid.UUID,
+    db: Session = Depends(get_db),
+) -> RecommendationExplanationResponse:
+    candidate_service = CandidateService(db)
+    recommendation_service = JobRecommendationService(db)
+
+    try:
+        candidate = candidate_service.get_candidate(candidate_id)
+
+        if not candidate.skills:
+            raise HTTPException(
+                status_code=422,
+                detail=(
+                    "Candidate has no skills. "
+                    "Add skills before requesting explanations."
+                ),
+            )
+
+        explanation = recommendation_service.explain_candidate_job(
+            candidate_id=candidate_id,
+            candidate_skills=candidate.skills,
+            job_id=job_id,
+        )
+
+        if explanation is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Job not found or has no required skills.",
+            )
+
+        return explanation
+
     except CandidateNotFoundError:
         raise HTTPException(
             status_code=404,
