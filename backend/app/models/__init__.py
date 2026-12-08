@@ -1,4 +1,5 @@
 from app.models.candidate import Candidate
+from app.models.candidate_learning_goal import CandidateLearningGoal
 from app.models.candidate_skill import CandidateSkill
 from app.models.company import Company
 from app.models.job import Job
@@ -14,4 +15,5 @@ __all__ = [
     "JobSkill",
     "RecommendationFeedback",
     "Skill",
+    "CandidateLearningGoal",
 ]

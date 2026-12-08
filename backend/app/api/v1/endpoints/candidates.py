@@ -13,6 +13,11 @@ from app.schemas.candidate import (
     CandidateUpdate,
 )
 from app.schemas.job import CandidateJobRecommendationResponse
+from app.schemas.learning_roadmap import (
+    LearningGoalResponse,
+    LearningGoalUpdate,
+    LearningRoadmapResponse,
+)
 from app.schemas.recommendation_evaluation import (
     RecommendationEvaluationResponse,
 )
@@ -32,6 +37,10 @@ from app.services.candidate_service import (
     CandidateSkillNotFoundError,
     DuplicateCandidateSkillError,
     UnsupportedSkillError,
+)
+from app.services.learning_roadmap_service import (
+    LearningGoalNotFoundError,
+    LearningRoadmapService,
 )
 from app.services.recommendation_evaluation_service import (
     RecommendationEvaluationService,
@@ -508,4 +517,84 @@ def delete_recommendation_feedback(
         raise HTTPException(
             status_code=404,
             detail="Feedback not found",
+        ) from None
+
+
+@router.post(
+    "/{candidate_id}/learning-roadmap/generate",
+    response_model=LearningRoadmapResponse,
+)
+def generate_candidate_learning_roadmap(
+    candidate_id: uuid.UUID,
+    location: str | None = None,
+    employment_type: str | None = None,
+    min_match: float = Query(default=0, ge=0, le=100),
+    db: Session = Depends(get_db),
+) -> LearningRoadmapResponse:
+    try:
+        return LearningRoadmapService(db).generate_roadmap(
+            candidate_id=candidate_id,
+            location=location,
+            employment_type=employment_type,
+            min_match=min_match,
+        )
+
+    except CandidateNotFoundError:
+        raise HTTPException(
+            status_code=404,
+            detail="Candidate not found",
+        ) from None
+
+    except NoRecognizedCandidateSkillsError:
+        raise HTTPException(
+            status_code=422,
+            detail="Candidate has no recognized skills",
+        ) from None
+
+
+@router.get(
+    "/{candidate_id}/learning-roadmap",
+    response_model=LearningRoadmapResponse,
+)
+def get_candidate_learning_roadmap(
+    candidate_id: uuid.UUID,
+    db: Session = Depends(get_db),
+) -> LearningRoadmapResponse:
+    try:
+        return LearningRoadmapService(db).get_roadmap(candidate_id)
+
+    except CandidateNotFoundError:
+        raise HTTPException(
+            status_code=404,
+            detail="Candidate not found",
+        ) from None
+
+
+@router.patch(
+    "/{candidate_id}/learning-roadmap/{goal_id}",
+    response_model=LearningGoalResponse,
+)
+def update_candidate_learning_goal(
+    candidate_id: uuid.UUID,
+    goal_id: uuid.UUID,
+    data: LearningGoalUpdate,
+    db: Session = Depends(get_db),
+) -> LearningGoalResponse:
+    try:
+        return LearningRoadmapService(db).update_goal_status(
+            candidate_id=candidate_id,
+            goal_id=goal_id,
+            status=data.status,
+        )
+
+    except CandidateNotFoundError:
+        raise HTTPException(
+            status_code=404,
+            detail="Candidate not found",
+        ) from None
+
+    except LearningGoalNotFoundError:
+        raise HTTPException(
+            status_code=404,
+            detail="Learning goal not found",
         ) from None

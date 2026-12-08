@@ -7,6 +7,7 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
+from app.models.candidate_learning_goal import CandidateLearningGoal
 from app.models.recommendation_feedback import RecommendationFeedback
 
 if TYPE_CHECKING:
@@ -63,6 +64,11 @@ class Candidate(Base):
     )
 
     feedback: Mapped[list["RecommendationFeedback"]] = relationship(
+        back_populates="candidate",
+        cascade="all, delete-orphan",
+    )
+
+    learning_goals: Mapped[list["CandidateLearningGoal"]] = relationship(
         back_populates="candidate",
         cascade="all, delete-orphan",
     )

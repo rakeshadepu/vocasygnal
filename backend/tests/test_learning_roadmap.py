@@ -1,0 +1,265 @@
+import uuid
+
+from tests.test_candidates import add_skill, create_candidate
+from tests.test_jobs import create_company
+
+
+def create_roadmap_job(client, company_id, external_id, description):
+    response = client.post(
+        "/api/v1/jobs",
+        json={
+            "company_id": company_id,
+            "title": f"Developer {external_id}",
+            "description": description,
+            "location": "Berlin",
+            "employment_type": "Working Student",
+            "source": "test",
+            "external_id": external_id,
+        },
+    )
+
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+def generate_roadmap(client, candidate_id, **params):
+    return client.post(
+        f"/api/v1/candidates/{candidate_id}/learning-roadmap/generate",
+        params=params,
+    )
+
+
+def get_roadmap(client, candidate_id):
+    return client.get(f"/api/v1/candidates/{candidate_id}/learning-roadmap")
+
+
+def test_generate_learning_roadmap(client):
+    candidate = create_candidate(client)
+    add_skill(client, candidate["id"], "Python")
+
+    company = create_company(client)
+
+    create_roadmap_job(
+        client,
+        company["id"],
+        "roadmap-job-001",
+        "Python developer with SQL and FastAPI experience.",
+    )
+    create_roadmap_job(
+        client,
+        company["id"],
+        "roadmap-job-002",
+        "Python developer with SQL and Docker experience.",
+    )
+
+    response = generate_roadmap(client, candidate["id"])
+
+    assert response.status_code == 200, response.text
+
+    data = response.json()
+
+    assert data["candidate_id"] == candidate["id"]
+    assert data["total_goals"] > 0
+    assert data["planned_goals"] == data["total_goals"]
+    assert data["completed_goals"] == 0
+    assert data["in_progress_goals"] == 0
+    assert data["total_estimated_hours"] > 0
+
+    skill_names = {goal["skill_name"] for goal in data["goals"]}
+
+    assert "SQL" in skill_names
+    assert "Docker" in skill_names
+    assert "FastAPI" in skill_names
+
+    for goal in data["goals"]:
+        assert goal["estimated_hours"] > 0
+        assert goal["jobs_requiring_skill"] > 0
+        assert goal["demand_percentage"] > 0
+        assert goal["priority"] in {"high", "medium", "low"}
+        assert goal["stage"] in {
+            "foundation",
+            "intermediate",
+            "advanced",
+        }
+        assert goal["status"] == "planned"
+
+
+def test_learning_roadmap_retrieval(client):
+    candidate = create_candidate(client)
+    add_skill(client, candidate["id"], "Python")
+
+    company = create_company(client)
+
+    create_roadmap_job(
+        client,
+        company["id"],
+        "retrieve-roadmap-001",
+        "Python developer with SQL and Docker experience.",
+    )
+
+    generate_response = generate_roadmap(client, candidate["id"])
+    assert generate_response.status_code == 200
+
+    response = get_roadmap(client, candidate["id"])
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert data["candidate_id"] == candidate["id"]
+    assert data["total_goals"] == generate_response.json()["total_goals"]
+
+
+def test_learning_goal_status_update_and_summary(client):
+    candidate = create_candidate(client)
+    add_skill(client, candidate["id"], "Python")
+
+    company = create_company(client)
+
+    create_roadmap_job(
+        client,
+        company["id"],
+        "status-roadmap-001",
+        "Python developer with SQL and Docker experience.",
+    )
+
+    generate_response = generate_roadmap(client, candidate["id"])
+    assert generate_response.status_code == 200
+
+    goal = generate_response.json()["goals"][0]
+
+    update_response = client.patch(
+        f"/api/v1/candidates/{candidate['id']}/learning-roadmap/{goal['id']}",
+        json={"status": "in_progress"},
+    )
+
+    assert update_response.status_code == 200
+    assert update_response.json()["status"] == "in_progress"
+
+    response = get_roadmap(client, candidate["id"])
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert data["in_progress_goals"] == 1
+    assert data["planned_goals"] == data["total_goals"] - 1
+
+    completed_response = client.patch(
+        f"/api/v1/candidates/{candidate['id']}/learning-roadmap/{goal['id']}",
+        json={"status": "completed"},
+    )
+
+    assert completed_response.status_code == 200
+    assert completed_response.json()["status"] == "completed"
+
+    final_response = get_roadmap(client, candidate["id"])
+
+    assert final_response.status_code == 200
+    assert final_response.json()["completed_goals"] == 1
+    assert final_response.json()["in_progress_goals"] == 0
+
+
+def test_regeneration_preserves_status_and_prevents_duplicates(client):
+    candidate = create_candidate(client)
+    add_skill(client, candidate["id"], "Python")
+
+    company = create_company(client)
+
+    create_roadmap_job(
+        client,
+        company["id"],
+        "regenerate-roadmap-001",
+        "Python developer with SQL and Docker experience.",
+    )
+
+    first_response = generate_roadmap(client, candidate["id"])
+    assert first_response.status_code == 200
+
+    first_data = first_response.json()
+    first_goal = first_data["goals"][0]
+
+    update_response = client.patch(
+        f"/api/v1/candidates/{candidate['id']}/learning-roadmap/{first_goal['id']}",
+        json={"status": "in_progress"},
+    )
+    assert update_response.status_code == 200
+
+    second_response = generate_roadmap(client, candidate["id"])
+    assert second_response.status_code == 200
+
+    second_data = second_response.json()
+
+    assert second_data["total_goals"] == first_data["total_goals"]
+
+    updated_goal = next(
+        goal
+        for goal in second_data["goals"]
+        if goal["skill_id"] == first_goal["skill_id"]
+    )
+
+    assert updated_goal["id"] == first_goal["id"]
+    assert updated_goal["status"] == "in_progress"
+
+
+def test_learning_goal_is_candidate_scoped(client):
+    candidate = create_candidate(client)
+    another_candidate = create_candidate(
+        client,
+        email="another-roadmap@example.com",
+    )
+
+    add_skill(client, candidate["id"], "Python")
+
+    company = create_company(client)
+
+    create_roadmap_job(
+        client,
+        company["id"],
+        "candidate-scope-roadmap-001",
+        "Python developer with SQL experience.",
+    )
+
+    generate_response = generate_roadmap(client, candidate["id"])
+    assert generate_response.status_code == 200
+
+    goal = generate_response.json()["goals"][0]
+
+    response = client.patch(
+        f"/api/v1/candidates/{another_candidate['id']}/learning-roadmap/{goal['id']}",
+        json={"status": "completed"},
+    )
+
+    assert response.status_code == 404
+
+
+def test_learning_roadmap_missing_candidate(client):
+    response = get_roadmap(client, str(uuid.uuid4()))
+
+    assert response.status_code == 404
+
+
+def test_learning_roadmap_generation_missing_candidate(client):
+    response = generate_roadmap(client, str(uuid.uuid4()))
+
+    assert response.status_code == 404
+
+
+def test_learning_roadmap_candidate_without_skills(client):
+    candidate = create_candidate(client)
+
+    response = generate_roadmap(client, candidate["id"])
+
+    assert response.status_code == 422
+
+
+def test_learning_goal_missing_goal(client):
+    candidate = create_candidate(client)
+    add_skill(client, candidate["id"], "Python")
+
+    response = client.patch(
+        f"/api/v1/candidates/{candidate['id']}/learning-roadmap/{uuid.uuid4()}",
+        json={"status": "completed"},
+    )
+
+    assert response.status_code == 404

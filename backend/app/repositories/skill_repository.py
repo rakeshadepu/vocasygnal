@@ -32,3 +32,14 @@ class SkillRepository:
         self.db.flush()
 
         return skill
+
+    def get_by_normalized_names(
+        self,
+        normalized_names: list[str],
+    ) -> list[Skill]:
+        if not normalized_names:
+            return []
+
+        statement = select(Skill).where(Skill.normalized_name.in_(normalized_names))
+
+        return list(self.db.scalars(statement).all())
