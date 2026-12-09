@@ -25,6 +25,7 @@ from app.schemas.learning_roadmap import (
     LearningGoalUpdate,
     LearningRoadmapResponse,
 )
+from app.schemas.next_skill import NextSkillRecommendationResponse
 from app.schemas.recommendation_evaluation import (
     RecommendationEvaluationResponse,
 )
@@ -51,6 +52,7 @@ from app.services.learning_roadmap_service import (
     LearningGoalNotFoundError,
     LearningRoadmapService,
 )
+from app.services.next_skill_service import NextSkillRecommendationService
 from app.services.recommendation_evaluation_service import (
     RecommendationEvaluationService,
 )
@@ -652,3 +654,37 @@ def get_candidate_learning_progress(
 ) -> LearningProgressResponse:
     service = LearningProgressService(db)
     return service.get_candidate_progress(candidate_id)
+
+
+@router.get(
+    "/{candidate_id}/next-skill-recommendations",
+    response_model=NextSkillRecommendationResponse,
+)
+def get_next_skill_recommendations(
+    candidate_id: uuid.UUID,
+    location: str | None = None,
+    employment_type: str | None = None,
+    min_match: float = Query(default=0, ge=0, le=100),
+    limit: int = Query(default=10, ge=1, le=50),
+    db: Session = Depends(get_db),
+) -> NextSkillRecommendationResponse:
+    try:
+        return NextSkillRecommendationService(db).recommend_next_skills(
+            candidate_id=candidate_id,
+            location=location,
+            employment_type=employment_type,
+            min_match=min_match,
+            limit=limit,
+        )
+
+    except CandidateNotFoundError:
+        raise HTTPException(
+            status_code=404,
+            detail="Candidate not found",
+        ) from None
+
+    except NoRecognizedCandidateSkillsError:
+        raise HTTPException(
+            status_code=422,
+            detail="Candidate has no recognized skills",
+        ) from None
