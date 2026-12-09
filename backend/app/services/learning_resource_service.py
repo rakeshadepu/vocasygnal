@@ -110,10 +110,8 @@ class LearningResourceService:
         )
 
         difficulty_rank = {
-            preferred_difficulty: 0,
-            "beginner": 1,
-            "intermediate": 1,
-            "advanced": 1,
+            difficulty: 0 if difficulty == preferred_difficulty else 1
+            for difficulty in ("beginner", "intermediate", "advanced")
         }
 
         recommendations = []
