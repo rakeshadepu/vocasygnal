@@ -1,4 +1,5 @@
 import uuid
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
@@ -13,6 +14,7 @@ from app.schemas.candidate import (
     CandidateUpdate,
 )
 from app.schemas.job import CandidateJobRecommendationResponse
+from app.schemas.learning_progress import LearningProgressResponse
 from app.schemas.learning_resource import (
     LearningResourceProgressResponse,
     LearningResourceProgressUpdate,
@@ -43,6 +45,7 @@ from app.services.candidate_service import (
     DuplicateCandidateSkillError,
     UnsupportedSkillError,
 )
+from app.services.learning_progress_service import LearningProgressService
 from app.services.learning_resource_service import LearningResourceService
 from app.services.learning_roadmap_service import (
     LearningGoalNotFoundError,
@@ -637,3 +640,15 @@ def update_learning_resource_progress(
         resource_id=resource_id,
         new_status=payload.status,
     )
+
+
+@router.get(
+    "/{candidate_id}/learning-progress",
+    response_model=LearningProgressResponse,
+)
+def get_candidate_learning_progress(
+    candidate_id: UUID,
+    db: Session = Depends(get_db),
+) -> LearningProgressResponse:
+    service = LearningProgressService(db)
+    return service.get_candidate_progress(candidate_id)
