@@ -19,6 +19,7 @@ from app.db.base import Base
 
 if TYPE_CHECKING:
     from app.models.candidate import Candidate
+    from app.models.candidate_learning_resource import CandidateLearningResource
     from app.models.skill import Skill
 
 
@@ -95,6 +96,11 @@ class CandidateLearningGoal(Base):
         String(30),
         nullable=False,
         default="planned",
+    )
+
+    resource_progress: Mapped[list["CandidateLearningResource"]] = relationship(
+        back_populates="goal",
+        cascade="all, delete-orphan",
     )
 
     created_at: Mapped[datetime] = mapped_column(

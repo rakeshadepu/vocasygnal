@@ -1,3 +1,5 @@
+from uuid import UUID
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -42,4 +44,11 @@ class SkillRepository:
 
         statement = select(Skill).where(Skill.normalized_name.in_(normalized_names))
 
+        return list(self.db.scalars(statement).all())
+
+    def get_by_ids(self, skill_ids: list[UUID]) -> list[Skill]:
+        if not skill_ids:
+            return []
+
+        statement = select(Skill).where(Skill.id.in_(skill_ids))
         return list(self.db.scalars(statement).all())

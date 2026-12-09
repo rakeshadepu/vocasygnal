@@ -10,6 +10,7 @@ from app.db.base import Base
 
 if TYPE_CHECKING:
     from app.models.job_skill import JobSkill
+    from app.models.learning_resource_skill import LearningResourceSkill
 
 
 class Skill(Base):
@@ -45,6 +46,11 @@ class Skill(Base):
     )
 
     job_associations: Mapped[list["JobSkill"]] = relationship(
+        back_populates="skill",
+        cascade="all, delete-orphan",
+    )
+
+    resource_associations: Mapped[list["LearningResourceSkill"]] = relationship(
         back_populates="skill",
         cascade="all, delete-orphan",
     )
