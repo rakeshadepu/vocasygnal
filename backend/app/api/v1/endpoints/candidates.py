@@ -13,6 +13,11 @@ from app.schemas.candidate import (
     CandidateUpdate,
 )
 from app.schemas.job import CandidateJobRecommendationResponse
+from app.schemas.learning_resource import (
+    LearningResourceProgressResponse,
+    LearningResourceProgressUpdate,
+    LearningResourceRecommendationResponse,
+)
 from app.schemas.learning_roadmap import (
     LearningGoalResponse,
     LearningGoalUpdate,
@@ -38,6 +43,7 @@ from app.services.candidate_service import (
     DuplicateCandidateSkillError,
     UnsupportedSkillError,
 )
+from app.services.learning_resource_service import LearningResourceService
 from app.services.learning_roadmap_service import (
     LearningGoalNotFoundError,
     LearningRoadmapService,
@@ -598,3 +604,36 @@ def update_candidate_learning_goal(
             status_code=404,
             detail="Learning goal not found",
         ) from None
+
+
+@router.get(
+    "/{candidate_id}/learning-roadmap/{goal_id}/resources",
+    response_model=LearningResourceRecommendationResponse,
+)
+def get_learning_resource_recommendations(
+    candidate_id: uuid.UUID,
+    goal_id: uuid.UUID,
+    db: Session = Depends(get_db),
+) -> LearningResourceRecommendationResponse:
+    service = LearningResourceService(db)
+    return service.recommend_for_goal(candidate_id, goal_id)
+
+
+@router.put(
+    "/{candidate_id}/learning-roadmap/{goal_id}/resources/{resource_id}",
+    response_model=LearningResourceProgressResponse,
+)
+def update_learning_resource_progress(
+    candidate_id: uuid.UUID,
+    goal_id: uuid.UUID,
+    resource_id: uuid.UUID,
+    payload: LearningResourceProgressUpdate,
+    db: Session = Depends(get_db),
+) -> LearningResourceProgressResponse:
+    service = LearningResourceService(db)
+    return service.update_progress(
+        candidate_id=candidate_id,
+        goal_id=goal_id,
+        resource_id=resource_id,
+        new_status=payload.status,
+    )
