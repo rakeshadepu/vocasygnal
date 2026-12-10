@@ -17,6 +17,8 @@ class NextSkillRecommendationItem(BaseModel):
     opportunity_score: float = Field(ge=0, le=100)
     recommendation_reason: str
     resources: list[LearningResourceRecommendationItem]
+    is_ready: bool = True
+    missing_prerequisites: list[str] = Field(default_factory=list)
 
 
 class NextSkillRecommendationResponse(BaseModel):

@@ -6,14 +6,15 @@ from app.models.candidate_learning_goal import CandidateLearningGoal
 from app.repositories.learning_roadmap_repository import (
     LearningRoadmapRepository,
 )
+from app.repositories.skill_prerequisite_repository import (
+    SkillPrerequisiteRepository,
+)
 from app.repositories.skill_repository import SkillRepository
 from app.schemas.learning_roadmap import (
     LearningGoalResponse,
     LearningRoadmapResponse,
 )
-from app.services.candidate_service import (
-    CandidateService,
-)
+from app.services.candidate_service import CandidateService
 from app.services.recommendation_service import (
     JobRecommendationService,
     NoRecognizedCandidateSkillsError,
@@ -30,6 +31,7 @@ class LearningRoadmapService:
         self.candidates = CandidateService(db)
         self.skills = SkillRepository(db)
         self.goals = LearningRoadmapRepository(db)
+        self.prerequisites = SkillPrerequisiteRepository(db)
         self.recommendations = JobRecommendationService(db)
 
     @staticmethod
@@ -55,21 +57,113 @@ class LearningRoadmapService:
         return 30
 
     @staticmethod
-    def _assign_stage(index: int, total: int) -> str:
-        if total <= 1 or index < max(1, (total + 2) // 3):
+    def _stage_for_depth(depth: int) -> str:
+        if depth == 0:
             return "foundation"
-
-        if index < max(2, (2 * total + 2) // 3):
+        if depth == 1:
             return "intermediate"
-
         return "advanced"
+
+    @staticmethod
+    def _goal_sort_key(goal: CandidateLearningGoal) -> tuple:
+        return (
+            -goal.demand_percentage,
+            goal.estimated_hours,
+            goal.skill.name.casefold(),
+        )
+
+    @classmethod
+    def _order_goals(
+        cls,
+        goals: list[CandidateLearningGoal],
+        prerequisite_relationships: list,
+    ) -> tuple[list[CandidateLearningGoal], dict[uuid.UUID, int]]:
+        goals_by_id = {goal.skill_id: goal for goal in goals}
+        goal_ids = set(goals_by_id)
+
+        indegree = {skill_id: 0 for skill_id in goal_ids}
+        dependents: dict[uuid.UUID, list[uuid.UUID]] = {
+            skill_id: [] for skill_id in goal_ids
+        }
+
+        for relationship in prerequisite_relationships:
+            skill_id = relationship.skill_id
+            prerequisite_id = relationship.prerequisite_skill_id
+
+            if skill_id not in goal_ids or prerequisite_id not in goal_ids:
+                continue
+
+            dependents[prerequisite_id].append(skill_id)
+            indegree[skill_id] += 1
+
+        ready = [skill_id for skill_id, degree in indegree.items() if degree == 0]
+        ready.sort(key=lambda skill_id: cls._goal_sort_key(goals_by_id[skill_id]))
+
+        ordered: list[CandidateLearningGoal] = []
+        depths = {skill_id: 0 for skill_id in goal_ids}
+
+        while ready:
+            skill_id = ready.pop(0)
+            ordered.append(goals_by_id[skill_id])
+
+            for dependent_id in dependents[skill_id]:
+                depths[dependent_id] = max(
+                    depths[dependent_id],
+                    depths[skill_id] + 1,
+                )
+
+                indegree[dependent_id] -= 1
+
+                if indegree[dependent_id] == 0:
+                    ready.append(dependent_id)
+                    ready.sort(key=lambda item: cls._goal_sort_key(goals_by_id[item]))
+
+        # Defensive fallback. Prerequisite creation already prevents cycles.
+        if len(ordered) != len(goals):
+            ordered_ids = {goal.skill_id for goal in ordered}
+            remaining = [goal for goal in goals if goal.skill_id not in ordered_ids]
+            remaining.sort(key=cls._goal_sort_key)
+            ordered.extend(remaining)
+
+        return ordered, depths
 
     @staticmethod
     def _build_response(
         candidate_id: uuid.UUID,
         goals: list[CandidateLearningGoal],
+        candidate_skill_ids: set[uuid.UUID],
+        relationships: list,
     ) -> LearningRoadmapResponse:
-        items = [LearningGoalResponse.model_validate(goal) for goal in goals]
+        completed_skill_ids = {
+            goal.skill_id for goal in goals if goal.status == "completed"
+        }
+
+        satisfied_skill_ids = candidate_skill_ids | completed_skill_ids
+
+        items = []
+
+        for goal in goals:
+            required = [
+                relationship.prerequisite_skill
+                for relationship in relationships
+                if relationship.skill_id == goal.skill_id
+            ]
+
+            prerequisite_names = sorted(skill.name for skill in required)
+
+            missing_names = sorted(
+                skill.name for skill in required if skill.id not in satisfied_skill_ids
+            )
+
+            item = LearningGoalResponse.model_validate(goal).model_copy(
+                update={
+                    "prerequisites": prerequisite_names,
+                    "missing_prerequisites": missing_names,
+                    "is_ready": not missing_names,
+                }
+            )
+
+            items.append(item)
 
         completed = sum(goal.status == "completed" for goal in goals)
         in_progress = sum(goal.status == "in_progress" for goal in goals)
@@ -111,7 +205,6 @@ class LearningRoadmapService:
         ]
 
         catalog_skills = self.skills.get_by_normalized_names(normalized_names)
-
         skills_by_name = {skill.normalized_name: skill for skill in catalog_skills}
 
         ordered_gaps = [
@@ -120,21 +213,98 @@ class LearningRoadmapService:
             if gap.skill_name.strip().casefold() in skills_by_name
         ]
 
-        try:
-            total = len(ordered_gaps)
+        relationships = self.prerequisites.get_all()
 
-            for index, gap in enumerate(ordered_gaps):
+        prerequisite_ids_by_skill: dict[uuid.UUID, set[uuid.UUID]] = {}
+        prerequisite_skills_by_id = {}
+
+        for relationship in relationships:
+            prerequisite_ids_by_skill.setdefault(
+                relationship.skill_id,
+                set(),
+            ).add(relationship.prerequisite_skill_id)
+
+            prerequisite_skills_by_id[relationship.prerequisite_skill_id] = (
+                relationship.prerequisite_skill
+            )
+
+        candidate_skill_ids = {
+            candidate_skill.skill_id for candidate_skill in candidate.skills
+        }
+
+        existing_goals = self.goals.get_by_candidate(candidate_id)
+
+        completed_skill_ids = {
+            goal.skill_id for goal in existing_goals if goal.status == "completed"
+        }
+
+        satisfied_skill_ids = candidate_skill_ids | completed_skill_ids
+
+        target_skill_ids = {
+            skills_by_name[gap.skill_name.strip().casefold()].id for gap in ordered_gaps
+        }
+
+        # Find every prerequisite needed by the target skills.
+        required_prerequisite_ids: set[uuid.UUID] = set()
+        visited: set[uuid.UUID] = set()
+        pending = list(target_skill_ids)
+
+        while pending:
+            current_skill_id = pending.pop()
+
+            if current_skill_id in visited:
+                continue
+
+            visited.add(current_skill_id)
+
+            for prerequisite_id in prerequisite_ids_by_skill.get(
+                current_skill_id,
+                set(),
+            ):
+                if prerequisite_id in satisfied_skill_ids:
+                    continue
+
+                required_prerequisite_ids.add(prerequisite_id)
+                pending.append(prerequisite_id)
+
+        try:
+            # Create or update normal market-demand goals.
+            for gap in ordered_gaps:
                 skill = skills_by_name[gap.skill_name.strip().casefold()]
 
                 self.goals.create_or_update(
                     candidate_id=candidate_id,
                     skill_id=skill.id,
-                    stage=self._assign_stage(index, total),
+                    stage="foundation",
                     estimated_hours=self._estimate_learning_hours(skill.category),
                     jobs_requiring_skill=gap.jobs_requiring_skill,
                     demand_percentage=gap.demand_percentage,
                     priority=gap.priority,
                 )
+
+            # Add missing prerequisite goals that are not already satisfied.
+            for prerequisite_id in required_prerequisite_ids:
+                skill = prerequisite_skills_by_id[prerequisite_id]
+
+                self.goals.create_or_update(
+                    candidate_id=candidate_id,
+                    skill_id=prerequisite_id,
+                    stage="foundation",
+                    estimated_hours=self._estimate_learning_hours(skill.category),
+                    jobs_requiring_skill=0,
+                    demand_percentage=0.0,
+                    priority="high",
+                )
+
+            # Calculate dependency order and assign stages.
+            goals = self.goals.get_by_candidate(candidate_id)
+            ordered_goals, depths = self._order_goals(
+                goals,
+                relationships,
+            )
+
+            for goal in ordered_goals:
+                goal.stage = self._stage_for_depth(depths.get(goal.skill_id, 0))
 
             self.db.commit()
 
@@ -148,11 +318,23 @@ class LearningRoadmapService:
         self,
         candidate_id: uuid.UUID,
     ) -> LearningRoadmapResponse:
-        self.candidates.get_candidate(candidate_id)
+        candidate = self.candidates.get_candidate(candidate_id)
 
         goals = self.goals.get_by_candidate(candidate_id)
+        relationships = self.prerequisites.get_all()
 
-        return self._build_response(candidate_id, goals)
+        ordered_goals, _ = self._order_goals(goals, relationships)
+
+        candidate_skill_ids = {
+            candidate_skill.skill_id for candidate_skill in candidate.skills
+        }
+
+        return self._build_response(
+            candidate_id,
+            ordered_goals,
+            candidate_skill_ids,
+            relationships,
+        )
 
     def update_goal_status(
         self,

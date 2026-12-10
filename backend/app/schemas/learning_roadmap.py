@@ -14,6 +14,10 @@ class LearningGoalUpdate(BaseModel):
 class LearningGoalResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
+    prerequisites: list[str] = Field(default_factory=list)
+    missing_prerequisites: list[str] = Field(default_factory=list)
+    is_ready: bool = True
+
     id: uuid.UUID
     skill_id: uuid.UUID
     skill_name: str

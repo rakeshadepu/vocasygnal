@@ -2,6 +2,7 @@ import uuid
 
 from tests.test_candidates import add_skill, create_candidate
 from tests.test_jobs import create_company
+from tests.test_skill_prerequisites import create_test_skill
 
 
 def create_roadmap_job(client, company_id, external_id, description):
@@ -263,3 +264,177 @@ def test_learning_goal_missing_goal(client):
     )
 
     assert response.status_code == 404
+
+
+def create_skill_prerequisite(client, skill_id, prerequisite_skill_id):
+    return client.post(
+        "/api/v1/skills/prerequisites",
+        json={
+            "skill_id": skill_id,
+            "prerequisite_skill_id": prerequisite_skill_id,
+        },
+    )
+
+
+def test_roadmap_orders_prerequisites_before_dependent_skills(client):
+    candidate = create_candidate(client)
+    add_skill(client, candidate["id"], "JavaScript")
+
+    company = create_company(client)
+
+    create_roadmap_job(
+        client,
+        company["id"],
+        "prerequisite-order-001",
+        "Experienced JavaScript and SQL developer required.",
+    )
+
+    python_id = create_test_skill(client, "Python")
+    sql_id = create_test_skill(client, "SQL")
+
+    prerequisite_response = create_skill_prerequisite(
+        client,
+        sql_id,
+        python_id,
+    )
+    assert prerequisite_response.status_code == 201
+
+    response = generate_roadmap(client, candidate["id"])
+
+    assert response.status_code == 200, response.text
+
+    goals = response.json()["goals"]
+    skill_names = [goal["skill_name"] for goal in goals]
+
+    assert "Python" in skill_names
+    assert "SQL" in skill_names
+    assert skill_names.index("Python") < skill_names.index("SQL")
+
+
+def test_candidate_existing_prerequisite_is_satisfied(client):
+    candidate = create_candidate(client)
+    add_skill(client, candidate["id"], "Python")
+    add_skill(client, candidate["id"], "JavaScript")
+
+    company = create_company(client)
+
+    create_roadmap_job(
+        client,
+        company["id"],
+        "existing-prerequisite-001",
+        "Experienced JavaScript and SQL developer required.",
+    )
+
+    python_id = create_test_skill(client, "Python")
+    sql_id = create_test_skill(client, "SQL")
+
+    prerequisite_response = create_skill_prerequisite(
+        client,
+        sql_id,
+        python_id,
+    )
+    assert prerequisite_response.status_code == 201
+
+    response = generate_roadmap(client, candidate["id"])
+
+    assert response.status_code == 200, response.text
+
+    data = response.json()
+
+    sql_goal = next(goal for goal in data["goals"] if goal["skill_name"] == "SQL")
+
+    assert sql_goal["is_ready"] is True
+    assert sql_goal["missing_prerequisites"] == []
+    assert "Python" in sql_goal["prerequisites"]
+
+    assert "Python" not in {goal["skill_name"] for goal in data["goals"]}
+
+
+def test_roadmap_exposes_missing_prerequisites(client):
+    candidate = create_candidate(client)
+    add_skill(client, candidate["id"], "JavaScript")
+
+    company = create_company(client)
+
+    create_roadmap_job(
+        client,
+        company["id"],
+        "missing-prerequisite-001",
+        "Experienced JavaScript and SQL developer required.",
+    )
+
+    python_id = create_test_skill(client, "Python")
+    sql_id = create_test_skill(client, "SQL")
+
+    prerequisite_response = create_skill_prerequisite(
+        client,
+        sql_id,
+        python_id,
+    )
+    assert prerequisite_response.status_code == 201
+
+    response = generate_roadmap(client, candidate["id"])
+
+    assert response.status_code == 200, response.text
+
+    data = response.json()
+
+    sql_goal = next(goal for goal in data["goals"] if goal["skill_name"] == "SQL")
+
+    assert sql_goal["is_ready"] is False
+    assert "Python" in sql_goal["missing_prerequisites"]
+
+    python_goal = next(goal for goal in data["goals"] if goal["skill_name"] == "Python")
+
+    assert python_goal["is_ready"] is True
+
+
+def test_regeneration_preserves_prerequisite_goal_progress(client):
+    candidate = create_candidate(client)
+    add_skill(client, candidate["id"], "JavaScript")
+
+    company = create_company(client)
+
+    create_roadmap_job(
+        client,
+        company["id"],
+        "prerequisite-progress-001",
+        "Experienced JavaScript and SQL developer required.",
+    )
+
+    python_id = create_test_skill(client, "Python")
+    sql_id = create_test_skill(client, "SQL")
+
+    prerequisite_response = create_skill_prerequisite(
+        client,
+        sql_id,
+        python_id,
+    )
+    assert prerequisite_response.status_code == 201
+
+    first_response = generate_roadmap(client, candidate["id"])
+    assert first_response.status_code == 200, first_response.text
+
+    python_goal = next(
+        goal
+        for goal in first_response.json()["goals"]
+        if goal["skill_name"] == "Python"
+    )
+
+    update_response = client.patch(
+        f"/api/v1/candidates/{candidate['id']}/learning-roadmap/{python_goal['id']}",
+        json={"status": "in_progress"},
+    )
+    assert update_response.status_code == 200
+
+    second_response = generate_roadmap(client, candidate["id"])
+    assert second_response.status_code == 200, second_response.text
+
+    updated_python_goal = next(
+        goal
+        for goal in second_response.json()["goals"]
+        if goal["skill_name"] == "Python"
+    )
+
+    assert updated_python_goal["id"] == python_goal["id"]
+    assert updated_python_goal["status"] == "in_progress"
