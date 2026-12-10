@@ -128,7 +128,89 @@ If a goal has no milestones, its milestone completion percentage is zero.
 
 Roadmap regeneration preserves existing milestone records and their progress.
 
-## 7. API Validation
+
+## 7. Learning Progress Analytics
+
+### Retrieve candidate learning progress
+
+`GET /candidates/{candidate_id}/learning-progress`
+
+Returns a consolidated learning progress report for a candidate, including goal, resource and milestone analytics.
+
+#### Response structure
+
+**Overview (`overview`)**
+
+- `total_goals`: Total learning goals.
+- `completed_goals`: Completed goals.
+- `in_progress_goals`: Goals currently in progress.
+- `planned_goals`: Goals not yet started.
+- `completion_percentage`: Percentage of completed goals.
+
+**Goal hours (`hours`)**
+
+- `total_estimated_hours`: Total estimated learning hours.
+- `completed_hours`: Hours assigned to completed goals.
+- `remaining_hours`: Hours remaining.
+
+**Resource analytics (`resources`)**
+
+- `total_resources`: Total learning resources.
+- `completed_resources`: Completed resources.
+- `in_progress_resources`: Resources currently in progress.
+- `planned_resources`: Resources not yet started.
+- `completion_percentage`: Percentage of completed resources.
+
+**Milestone analytics (`milestones`)**
+
+- `total_milestones`: Total milestones across all learning goals.
+- `completed_milestones`: Completed milestones.
+- `in_progress_milestones`: Milestones currently in progress.
+- `planned_milestones`: Milestones not yet started.
+- `completion_percentage`: Percentage of completed milestones.
+
+**Milestone hours (`milestone_hours`)**
+
+- `total_estimated_hours`: Total estimated hours across milestones.
+- `completed_hours`: Estimated hours assigned to completed milestones.
+- `remaining_hours`: Estimated hours assigned to unfinished milestones.
+- `completion_percentage`: Percentage of milestone hours completed.
+
+**Per-skill progress (`skill_progress`)**
+
+Each skill entry includes:
+
+- Skill ID and name.
+- Goal status and estimated hours.
+- Completed and remaining goal hours.
+- Resource counts and completion percentage.
+- Total, completed, in-progress and planned milestone counts.
+- `milestone_completion_percentage`.
+
+**Recent activity (`recent_activity`)**
+
+Returns up to 10 recent activities, including:
+
+- `learning_goal`
+- `learning_resource`
+- `learning_milestone`
+
+Each activity includes its item name, current status and last updated timestamp.
+
+#### Calculation rules
+
+- Completion percentages are rounded to two decimal places.
+- Milestone completion percentage is calculated using completed milestone count divided by total milestone count.
+- Milestone-hour completion percentage uses completed milestone hours divided by total estimated milestone hours.
+- When the relevant total is zero, the completion percentage is zero.
+- An empty learning roadmap returns zero-valued analytics and empty skill and activity lists.
+
+#### Error responses
+
+- `404`: Candidate not found.
+
+
+## 8 API Validation
 
 Request and response payloads are validated using Pydantic.
 

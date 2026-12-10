@@ -9,6 +9,8 @@ from app.repositories.learning_progress_repository import (
 )
 from app.schemas.learning_progress import (
     LearningHoursAnalytics,
+    LearningMilestoneAnalytics,
+    LearningMilestoneHoursAnalytics,
     LearningProgressOverview,
     LearningProgressResponse,
     LearningResourceAnalytics,
@@ -41,6 +43,27 @@ class LearningProgressService:
 
         goals = self.repository.get_candidate_goals(candidate_id)
 
+        all_milestones = [milestone for goal in goals for milestone in goal.milestones]
+
+        completed_milestones = sum(
+            milestone.status == "completed" for milestone in all_milestones
+        )
+        in_progress_milestones = sum(
+            milestone.status == "in_progress" for milestone in all_milestones
+        )
+        planned_milestones = sum(
+            milestone.status == "planned" for milestone in all_milestones
+        )
+
+        total_milestone_hours = sum(
+            milestone.estimated_hours for milestone in all_milestones
+        )
+        completed_milestone_hours = sum(
+            milestone.estimated_hours
+            for milestone in all_milestones
+            if milestone.status == "completed"
+        )
+
         completed_goals = sum(goal.status == "completed" for goal in goals)
         in_progress_goals = sum(goal.status == "in_progress" for goal in goals)
         planned_goals = sum(goal.status == "planned" for goal in goals)
@@ -71,6 +94,18 @@ class LearningProgressService:
                 else self._percentage(completed, total)
             )
 
+            milestones = goal.milestones
+            total_skill_milestones = len(milestones)
+            completed_skill_milestones = sum(
+                milestone.status == "completed" for milestone in milestones
+            )
+            in_progress_skill_milestones = sum(
+                milestone.status == "in_progress" for milestone in milestones
+            )
+            planned_skill_milestones = sum(
+                milestone.status == "planned" for milestone in milestones
+            )
+
             skill_progress.append(
                 SkillLearningProgress(
                     skill_id=goal.skill_id,
@@ -86,10 +121,19 @@ class LearningProgressService:
                     total_resources=total,
                     completed_resources=completed,
                     completion_percentage=skill_percentage,
+                    total_milestones=total_skill_milestones,
+                    completed_milestones=completed_skill_milestones,
+                    in_progress_milestones=in_progress_skill_milestones,
+                    planned_milestones=planned_skill_milestones,
+                    milestone_completion_percentage=self._percentage(
+                        completed_skill_milestones,
+                        total_skill_milestones,
+                    ),
                 )
             )
 
         activities: list[tuple[float, RecentLearningActivity]] = []
+
         for goal in goals:
             activities.append(
                 (
@@ -116,10 +160,42 @@ class LearningProgressService:
                     )
                 )
 
+            for milestone in goal.milestones:
+                activities.append(
+                    (
+                        milestone.updated_at.timestamp(),
+                        RecentLearningActivity(
+                            activity_type="learning_milestone",
+                            item_name=milestone.title,
+                            status=milestone.status,
+                            updated_at=milestone.updated_at.isoformat(),
+                        ),
+                    )
+                )
+
         activities.sort(key=lambda item: item[0], reverse=True)
 
         return LearningProgressResponse(
             candidate_id=candidate_id,
+            milestones=LearningMilestoneAnalytics(
+                total_milestones=len(all_milestones),
+                completed_milestones=completed_milestones,
+                in_progress_milestones=in_progress_milestones,
+                planned_milestones=planned_milestones,
+                completion_percentage=self._percentage(
+                    completed_milestones,
+                    len(all_milestones),
+                ),
+            ),
+            milestone_hours=LearningMilestoneHoursAnalytics(
+                total_estimated_hours=total_milestone_hours,
+                completed_hours=completed_milestone_hours,
+                remaining_hours=(total_milestone_hours - completed_milestone_hours),
+                completion_percentage=self._percentage(
+                    completed_milestone_hours,
+                    total_milestone_hours,
+                ),
+            ),
             overview=LearningProgressOverview(
                 total_goals=len(goals),
                 completed_goals=completed_goals,

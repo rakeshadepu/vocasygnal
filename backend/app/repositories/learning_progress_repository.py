@@ -23,6 +23,7 @@ class LearningProgressRepository:
                 selectinload(CandidateLearningGoal.resource_progress).options(
                     joinedload(CandidateLearningResource.resource)
                 ),
+                selectinload(CandidateLearningGoal.milestones),
             )
             .order_by(CandidateLearningGoal.created_at.desc())
         )
