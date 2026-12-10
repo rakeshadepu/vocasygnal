@@ -7,6 +7,7 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
+from app.models.skill_prerequisite import SkillPrerequisite
 
 if TYPE_CHECKING:
     from app.models.job_skill import JobSkill
@@ -52,5 +53,17 @@ class Skill(Base):
 
     resource_associations: Mapped[list["LearningResourceSkill"]] = relationship(
         back_populates="skill",
+        cascade="all, delete-orphan",
+    )
+
+    prerequisite_associations: Mapped[list["SkillPrerequisite"]] = relationship(
+        foreign_keys="SkillPrerequisite.skill_id",
+        back_populates="skill",
+        cascade="all, delete-orphan",
+    )
+
+    dependent_associations: Mapped[list["SkillPrerequisite"]] = relationship(
+        foreign_keys="SkillPrerequisite.prerequisite_skill_id",
+        back_populates="prerequisite_skill",
         cascade="all, delete-orphan",
     )

@@ -8,6 +8,7 @@ from app.api.v1.endpoints import (
     ingestion,
     jobs,
     learning_resources,
+    skills,
 )
 
 api_router = APIRouter()
@@ -19,3 +20,4 @@ api_router.include_router(ingestion.router)
 api_router.include_router(analytics.router)
 api_router.include_router(candidates.router)
 api_router.include_router(learning_resources.router)
+api_router.include_router(skills.router)

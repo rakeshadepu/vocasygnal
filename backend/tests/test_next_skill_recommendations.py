@@ -7,10 +7,14 @@ from tests.test_learning_roadmap import (
     create_roadmap_job,
     generate_roadmap,
 )
+from tests.test_skill_prerequisites import create_test_skill
 
 
-def setup_next_skill_recommendations(client):
-    candidate = create_candidate(client)
+def setup_next_skill_recommendations(
+    client,
+    email="candidate@example.com",
+):
+    candidate = create_candidate(client, email=email)
     add_skill(client, candidate["id"], "Python")
 
     company = create_company(client)
@@ -54,8 +58,10 @@ def test_next_skill_recommendations(client):
     assert data["jobs_analyzed"] > 0
     assert data["total_recommendations"] > 0
 
+    goal_skill_ids = {goal["skill_id"] for goal in goals}
+
     for item in data["recommendations"]:
-        assert item["skill_id"] in {goal["skill_id"] for goal in goals}
+        assert item["skill_id"] in goal_skill_ids
         assert item["priority"] in {"high", "medium", "low"}
         assert item["stage"] in {
             "foundation",
@@ -69,6 +75,8 @@ def test_next_skill_recommendations(client):
             "planned",
             "in_progress",
         }
+        assert isinstance(item["is_ready"], bool)
+        assert isinstance(item["missing_prerequisites"], list)
 
     scores = [item["opportunity_score"] for item in data["recommendations"]]
 
@@ -172,3 +180,78 @@ def test_next_skill_recommendations_invalid_limit(client):
     )
 
     assert response.status_code == 422
+
+
+def test_next_skill_readiness_and_prerequisite_score_penalty(client):
+    candidate_without_prerequisite, _ = setup_next_skill_recommendations(
+        client,
+        email="without-prerequisite@example.com",
+    )
+
+    candidate_with_prerequisite, _ = setup_next_skill_recommendations(
+        client,
+        email="with-prerequisite@example.com",
+    )
+
+    # Give the second candidate the prerequisite skill.
+    add_skill(
+        client,
+        candidate_with_prerequisite["id"],
+        "Java",
+    )
+
+    java_id = create_test_skill(client, "Java")
+    sql_id = create_test_skill(client, "SQL")
+
+    prerequisite_response = client.post(
+        "/api/v1/skills/prerequisites",
+        json={
+            "skill_id": sql_id,
+            "prerequisite_skill_id": java_id,
+        },
+    )
+    assert prerequisite_response.status_code == 201, prerequisite_response.text
+
+    # Regenerate both roadmaps after creating the global prerequisite.
+    for candidate in (
+        candidate_without_prerequisite,
+        candidate_with_prerequisite,
+    ):
+        roadmap_response = generate_roadmap(
+            client,
+            candidate["id"],
+        )
+        assert roadmap_response.status_code == 200, roadmap_response.text
+
+    without_response = get_next_skill_recommendations(
+        client,
+        candidate_without_prerequisite["id"],
+    )
+
+    with_response = get_next_skill_recommendations(
+        client,
+        candidate_with_prerequisite["id"],
+    )
+
+    assert without_response.status_code == 200, without_response.text
+    assert with_response.status_code == 200, with_response.text
+
+    without_sql = next(
+        item
+        for item in without_response.json()["recommendations"]
+        if item["skill_name"] == "SQL"
+    )
+
+    with_sql = next(
+        item
+        for item in with_response.json()["recommendations"]
+        if item["skill_name"] == "SQL"
+    )
+
+    assert without_sql["is_ready"] is False
+    assert "Java" in without_sql["missing_prerequisites"]
+
+    assert with_sql["is_ready"] is True
+    assert with_sql["missing_prerequisites"] == []
+
+    assert without_sql["opportunity_score"] < with_sql["opportunity_score"]

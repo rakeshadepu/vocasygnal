@@ -2,8 +2,12 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
+from app.models.skill import Skill
 from app.repositories.learning_roadmap_repository import (
     LearningRoadmapRepository,
+)
+from app.repositories.skill_prerequisite_repository import (
+    SkillPrerequisiteRepository,
 )
 from app.schemas.next_skill import (
     NextSkillRecommendationItem,
@@ -34,6 +38,7 @@ class NextSkillRecommendationService:
         self.goals = LearningRoadmapRepository(db)
         self.recommendations = JobRecommendationService(db)
         self.resources = LearningResourceService(db)
+        self.prerequisites = SkillPrerequisiteRepository(db)
 
     @staticmethod
     def _calculate_opportunity_score(
@@ -43,6 +48,7 @@ class NextSkillRecommendationService:
         learning_status: str,
         jobs_requiring_skill: int,
         maximum_job_demand: int,
+        prerequisites_satisfied: bool = True,
     ) -> float:
         market_demand_score = min(max(demand_percentage, 0.0), 100.0)
 
@@ -55,6 +61,9 @@ class NextSkillRecommendationService:
             learning_status,
             0.0,
         )
+
+        if not prerequisites_satisfied:
+            readiness_score *= 0.4
 
         opportunity_coverage_score = (
             jobs_requiring_skill / maximum_job_demand * 100
@@ -93,6 +102,25 @@ class NextSkillRecommendationService:
         )
 
         goals = self.goals.get_by_candidate(candidate_id)
+        prerequisite_relationships = self.prerequisites.get_all()
+
+        candidate_skill_ids = {
+            candidate_skill.skill_id for candidate_skill in candidate.skills
+        }
+
+        completed_skill_ids = {
+            goal.skill_id for goal in goals if goal.status == "completed"
+        }
+
+        satisfied_skill_ids = candidate_skill_ids | completed_skill_ids
+
+        prerequisites_by_skill: dict[UUID, list[Skill]] = {}
+
+        for relationship in prerequisite_relationships:
+            prerequisites_by_skill.setdefault(
+                relationship.skill_id,
+                [],
+            ).append(relationship.prerequisite_skill)
 
         goals_by_skill = {goal.skill.normalized_name: goal for goal in goals}
 
@@ -115,12 +143,26 @@ class NextSkillRecommendationService:
         items = []
 
         for gap, goal in eligible_gaps:
+            required_prerequisites = prerequisites_by_skill.get(
+                goal.skill_id,
+                [],
+            )
+
+            missing_prerequisites = sorted(
+                prerequisite.name
+                for prerequisite in required_prerequisites
+                if prerequisite.id not in satisfied_skill_ids
+            )
+
+            is_ready = not missing_prerequisites
+
             score = self._calculate_opportunity_score(
                 demand_percentage=gap.demand_percentage,
                 priority=gap.priority,
                 learning_status=goal.status,
                 jobs_requiring_skill=gap.jobs_requiring_skill,
                 maximum_job_demand=maximum_job_demand,
+                prerequisites_satisfied=is_ready,
             )
 
             resource_response = self.resources.recommend_for_goal(
@@ -139,11 +181,21 @@ class NextSkillRecommendationService:
                 f"{gap.jobs_requiring_skill} analyzed jobs "
                 f"({gap.demand_percentage:.1f}% demand). "
                 f"It is a {gap.priority}-priority skill gap, "
-                f"and your learning goal is currently {goal.status.replace('_', ' ')}."
+                f"and your learning goal is currently "
+                f"{goal.status.replace('_', ' ')}."
             )
+
+            if missing_prerequisites:
+                reason += (
+                    " Complete these prerequisites first: "
+                    + ", ".join(missing_prerequisites)
+                    + "."
+                )
 
             items.append(
                 NextSkillRecommendationItem(
+                    is_ready=is_ready,
+                    missing_prerequisites=missing_prerequisites,
                     skill_id=goal.skill_id,
                     skill_name=gap.skill_name,
                     priority=gap.priority,

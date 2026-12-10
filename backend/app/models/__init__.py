@@ -9,6 +9,7 @@ from app.models.learning_resource import LearningResource
 from app.models.learning_resource_skill import LearningResourceSkill
 from app.models.recommendation_feedback import RecommendationFeedback
 from app.models.skill import Skill
+from app.models.skill_prerequisite import SkillPrerequisite
 
 __all__ = [
     "Candidate",
@@ -22,4 +23,5 @@ __all__ = [
     "CandidateLearningResource",
     "LearningResource",
     "LearningResourceSkill",
+    "SkillPrerequisite",
 ]
