@@ -16,6 +16,9 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
+from app.models.candidate_learning_milestone import (
+    CandidateLearningMilestone,
+)
 
 if TYPE_CHECKING:
     from app.models.candidate import Candidate
@@ -101,6 +104,12 @@ class CandidateLearningGoal(Base):
     resource_progress: Mapped[list["CandidateLearningResource"]] = relationship(
         back_populates="goal",
         cascade="all, delete-orphan",
+    )
+
+    milestones: Mapped[list["CandidateLearningMilestone"]] = relationship(
+        back_populates="goal",
+        cascade="all, delete-orphan",
+        order_by="CandidateLearningMilestone.created_at",
     )
 
     created_at: Mapped[datetime] = mapped_column(

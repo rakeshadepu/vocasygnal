@@ -26,6 +26,10 @@ class LearningGoalResponse(BaseModel):
     created_at: datetime
     updated_at: datetime
 
+    total_milestones: int = 0
+    completed_milestones: int = 0
+    milestone_completion_percentage: float = 0.0
+
     prerequisites: list[str] = Field(default_factory=list)
     missing_prerequisites: list[str] = Field(default_factory=list)
     is_ready: bool = True

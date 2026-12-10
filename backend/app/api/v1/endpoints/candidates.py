@@ -14,6 +14,11 @@ from app.schemas.candidate import (
     CandidateUpdate,
 )
 from app.schemas.job import CandidateJobRecommendationResponse
+from app.schemas.learning_milestone import (
+    LearningMilestoneCreate,
+    LearningMilestoneResponse,
+    LearningMilestoneUpdate,
+)
 from app.schemas.learning_progress import LearningProgressResponse
 from app.schemas.learning_resource import (
     LearningResourceProgressResponse,
@@ -46,9 +51,11 @@ from app.services.candidate_service import (
     DuplicateCandidateSkillError,
     UnsupportedSkillError,
 )
+from app.services.learning_milestone_service import LearningMilestoneService
 from app.services.learning_progress_service import LearningProgressService
 from app.services.learning_resource_service import LearningResourceService
 from app.services.learning_roadmap_service import (
+    LearningGoalIncompleteMilestonesError,
     LearningGoalNotFoundError,
     LearningRoadmapService,
 )
@@ -609,6 +616,64 @@ def update_candidate_learning_goal(
             status_code=404,
             detail="Learning goal not found",
         ) from None
+
+    except LearningGoalIncompleteMilestonesError:
+        raise HTTPException(
+            status_code=422,
+            detail="Complete all learning milestones before completing this goal.",
+        ) from None
+
+
+@router.post(
+    "/{candidate_id}/learning-roadmap/{goal_id}/milestones",
+    response_model=LearningMilestoneResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_learning_milestone(
+    candidate_id: uuid.UUID,
+    goal_id: uuid.UUID,
+    payload: LearningMilestoneCreate,
+    db: Session = Depends(get_db),
+) -> LearningMilestoneResponse:
+    return LearningMilestoneService(db).create_milestone(
+        candidate_id=candidate_id,
+        goal_id=goal_id,
+        payload=payload,
+    )
+
+
+@router.get(
+    "/{candidate_id}/learning-roadmap/{goal_id}/milestones",
+    response_model=list[LearningMilestoneResponse],
+)
+def get_learning_milestones(
+    candidate_id: uuid.UUID,
+    goal_id: uuid.UUID,
+    db: Session = Depends(get_db),
+) -> list[LearningMilestoneResponse]:
+    return LearningMilestoneService(db).get_milestones(
+        candidate_id=candidate_id,
+        goal_id=goal_id,
+    )
+
+
+@router.patch(
+    "/{candidate_id}/learning-roadmap/{goal_id}/milestones/{milestone_id}",
+    response_model=LearningMilestoneResponse,
+)
+def update_learning_milestone(
+    candidate_id: uuid.UUID,
+    goal_id: uuid.UUID,
+    milestone_id: uuid.UUID,
+    payload: LearningMilestoneUpdate,
+    db: Session = Depends(get_db),
+) -> LearningMilestoneResponse:
+    return LearningMilestoneService(db).update_milestone_status(
+        candidate_id=candidate_id,
+        goal_id=goal_id,
+        milestone_id=milestone_id,
+        new_status=payload.status,
+    )
 
 
 @router.get(

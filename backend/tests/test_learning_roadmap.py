@@ -598,3 +598,159 @@ def test_roadmap_updates_market_demand_and_preserves_progress(client):
     # Priority must reflect the changed demand.
     assert updated_docker["priority"] == "high"
     assert updated_sql["priority"] == "medium"
+
+
+def setup_learning_milestone_goal(client):
+    candidate = create_candidate(client)
+    add_skill(client, candidate["id"], "Python")
+
+    company = create_company(client)
+
+    create_roadmap_job(
+        client,
+        company["id"],
+        f"milestone-roadmap-{uuid.uuid4()}",
+        "Python developer with SQL and Docker experience.",
+    )
+
+    response = generate_roadmap(client, candidate["id"])
+    assert response.status_code == 200, response.text
+
+    sql_goal = next(
+        goal for goal in response.json()["goals"] if goal["skill_name"] == "SQL"
+    )
+
+    return candidate, sql_goal
+
+
+def test_learning_goal_milestone_progress(client):
+    candidate, goal = setup_learning_milestone_goal(client)
+
+    base_url = (
+        f"/api/v1/candidates/{candidate['id']}/learning-roadmap/{goal['id']}/milestones"
+    )
+
+    first = client.post(
+        base_url,
+        json={
+            "title": "Learn SQL basics",
+            "description": "Understand queries and filtering.",
+            "estimated_hours": 5,
+        },
+    )
+    assert first.status_code == 201, first.text
+
+    second = client.post(
+        base_url,
+        json={
+            "title": "Practice SQL joins",
+            "description": "Practice joins and relationships.",
+            "estimated_hours": 8,
+        },
+    )
+    assert second.status_code == 201, second.text
+
+    update = client.patch(
+        f"{base_url}/{first.json()['id']}",
+        json={"status": "completed"},
+    )
+    assert update.status_code == 200, update.text
+    assert update.json()["completed_at"] is not None
+
+    roadmap = get_roadmap(client, candidate["id"])
+    assert roadmap.status_code == 200
+
+    updated_goal = next(
+        item for item in roadmap.json()["goals"] if item["id"] == goal["id"]
+    )
+
+    assert updated_goal["total_milestones"] == 2
+    assert updated_goal["completed_milestones"] == 1
+    assert updated_goal["milestone_completion_percentage"] == 50.0
+
+
+def test_learning_goal_cannot_complete_with_unfinished_milestones(client):
+    candidate, goal = setup_learning_milestone_goal(client)
+
+    base_url = (
+        f"/api/v1/candidates/{candidate['id']}/learning-roadmap/{goal['id']}/milestones"
+    )
+
+    milestone = client.post(
+        base_url,
+        json={
+            "title": "Complete SQL exercises",
+            "estimated_hours": 6,
+        },
+    )
+    assert milestone.status_code == 201, milestone.text
+
+    goal_url = f"/api/v1/candidates/{candidate['id']}/learning-roadmap/{goal['id']}"
+
+    response = client.patch(
+        goal_url,
+        json={"status": "completed"},
+    )
+
+    assert response.status_code == 422
+    assert "milestones" in response.json()["detail"].lower()
+
+    # Complete the milestone and retry.
+    milestone_update = client.patch(
+        f"{base_url}/{milestone.json()['id']}",
+        json={"status": "completed"},
+    )
+    assert milestone_update.status_code == 200
+
+    completed_response = client.patch(
+        goal_url,
+        json={"status": "completed"},
+    )
+
+    assert completed_response.status_code == 200
+    assert completed_response.json()["status"] == "completed"
+    assert completed_response.json()["completed_milestones"] == 1
+    assert completed_response.json()["milestone_completion_percentage"] == 100.0
+
+
+def test_roadmap_regeneration_preserves_milestone_progress(client):
+    candidate, goal = setup_learning_milestone_goal(client)
+
+    base_url = (
+        f"/api/v1/candidates/{candidate['id']}/learning-roadmap/{goal['id']}/milestones"
+    )
+
+    milestone = client.post(
+        base_url,
+        json={
+            "title": "Build SQL project",
+            "estimated_hours": 10,
+        },
+    )
+    assert milestone.status_code == 201, milestone.text
+
+    milestone_id = milestone.json()["id"]
+
+    update = client.patch(
+        f"{base_url}/{milestone_id}",
+        json={"status": "in_progress"},
+    )
+    assert update.status_code == 200
+
+    regeneration = generate_roadmap(client, candidate["id"])
+    assert regeneration.status_code == 200, regeneration.text
+
+    milestones = client.get(base_url)
+    assert milestones.status_code == 200
+
+    preserved = next(item for item in milestones.json() if item["id"] == milestone_id)
+
+    assert preserved["status"] == "in_progress"
+
+    regenerated_goal = next(
+        item for item in regeneration.json()["goals"] if item["id"] == goal["id"]
+    )
+
+    assert regenerated_goal["total_milestones"] == 1
+    assert regenerated_goal["completed_milestones"] == 0
+    assert regenerated_goal["milestone_completion_percentage"] == 0.0

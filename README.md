@@ -65,6 +65,15 @@ The primary objectives are:
 - Generate personalised skill gap reports.
 - Suggest relevant learning priorities.
 
+### Learning Roadmaps & Progress Tracking
+
+- Generate personalized learning roadmaps based on skill gaps.
+- Break learning goals into manageable milestones.
+- Track estimated learning hours and milestone statuses.
+- Calculate learning goal completion percentages.
+- Preserve learning progress when roadmaps are regenerated.
+- Prevent completion of goals with unfinished milestones.
+
 ### Job Market Analytics
 - Analyse in-demand skills.
 - Compare employment trends across locations.
