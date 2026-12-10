@@ -25,6 +25,21 @@ class LearningResourceAnalytics(BaseModel):
     completion_percentage: float = Field(default=0.0, ge=0, le=100)
 
 
+class LearningMilestoneAnalytics(BaseModel):
+    total_milestones: int = 0
+    completed_milestones: int = 0
+    in_progress_milestones: int = 0
+    planned_milestones: int = 0
+    completion_percentage: float = Field(default=0.0, ge=0, le=100)
+
+
+class LearningMilestoneHoursAnalytics(BaseModel):
+    total_estimated_hours: int = 0
+    completed_hours: int = 0
+    remaining_hours: int = 0
+    completion_percentage: float = Field(default=0.0, ge=0, le=100)
+
+
 class SkillLearningProgress(BaseModel):
     skill_id: UUID
     skill_name: str
@@ -35,6 +50,15 @@ class SkillLearningProgress(BaseModel):
     total_resources: int
     completed_resources: int
     completion_percentage: float = Field(default=0.0, ge=0, le=100)
+    total_milestones: int = 0
+    completed_milestones: int = 0
+    in_progress_milestones: int = 0
+    planned_milestones: int = 0
+    milestone_completion_percentage: float = Field(
+        default=0.0,
+        ge=0,
+        le=100,
+    )
 
 
 class RecentLearningActivity(BaseModel):
@@ -53,3 +77,5 @@ class LearningProgressResponse(BaseModel):
     resources: LearningResourceAnalytics
     skill_progress: list[SkillLearningProgress]
     recent_activity: list[RecentLearningActivity]
+    milestones: LearningMilestoneAnalytics
+    milestone_hours: LearningMilestoneHoursAnalytics
