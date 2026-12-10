@@ -66,7 +66,14 @@ class LearningRoadmapService:
 
     @staticmethod
     def _goal_sort_key(goal: CandidateLearningGoal) -> tuple:
+        status_order = {
+            "in_progress": 0,
+            "planned": 1,
+            "completed": 2,
+        }
+
         return (
+            status_order.get(goal.status, 3),
             -goal.demand_percentage,
             goal.estimated_hours,
             goal.skill.name.casefold(),
@@ -140,7 +147,7 @@ class LearningRoadmapService:
 
         satisfied_skill_ids = candidate_skill_ids | completed_skill_ids
 
-        items = []
+        items: list[LearningGoalResponse] = []
 
         for goal in goals:
             required = [
@@ -155,27 +162,53 @@ class LearningRoadmapService:
                 skill.name for skill in required if skill.id not in satisfied_skill_ids
             )
 
+            is_blocked = bool(missing_names) and goal.status != "completed"
+
             item = LearningGoalResponse.model_validate(goal).model_copy(
                 update={
                     "prerequisites": prerequisite_names,
                     "missing_prerequisites": missing_names,
-                    "is_ready": not missing_names,
+                    "is_ready": not missing_names or goal.status == "completed",
+                    "is_blocked": is_blocked,
                 }
             )
 
             items.append(item)
 
-        completed = sum(goal.status == "completed" for goal in goals)
-        in_progress = sum(goal.status == "in_progress" for goal in goals)
-        planned = sum(goal.status == "planned" for goal in goals)
+        completed = [goal for goal in goals if goal.status == "completed"]
+        in_progress = [goal for goal in goals if goal.status == "in_progress"]
+        planned = [goal for goal in goals if goal.status == "planned"]
+
+        total_goals = len(goals)
+        completed_goals = len(completed)
+
+        total_hours = sum(goal.estimated_hours for goal in goals)
+        completed_hours = sum(goal.estimated_hours for goal in completed)
+
+        remaining_hours = total_hours - completed_hours
+
+        completion_percentage = (
+            round(completed_goals / total_goals * 100, 2) if total_goals else 0.0
+        )
+
+        ready_goals = sum(
+            not item.is_blocked and item.status != "completed" for item in items
+        )
+
+        blocked_goals = sum(item.is_blocked for item in items)
 
         return LearningRoadmapResponse(
             candidate_id=candidate_id,
-            total_goals=len(goals),
-            completed_goals=completed,
-            in_progress_goals=in_progress,
-            planned_goals=planned,
-            total_estimated_hours=sum(goal.estimated_hours for goal in goals),
+            total_goals=total_goals,
+            completed_goals=completed_goals,
+            in_progress_goals=len(in_progress),
+            planned_goals=len(planned),
+            total_estimated_hours=total_hours,
+            completed_estimated_hours=completed_hours,
+            remaining_estimated_hours=remaining_hours,
+            completion_percentage=completion_percentage,
+            ready_goals=ready_goals,
+            blocked_goals=blocked_goals,
             goals=items,
         )
 

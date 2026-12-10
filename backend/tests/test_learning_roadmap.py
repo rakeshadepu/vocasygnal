@@ -65,6 +65,10 @@ def test_generate_learning_roadmap(client):
     assert data["completed_goals"] == 0
     assert data["in_progress_goals"] == 0
     assert data["total_estimated_hours"] > 0
+    assert data["completion_percentage"] == 0.0
+    assert data["completed_estimated_hours"] == 0
+    assert data["remaining_estimated_hours"] == data["total_estimated_hours"]
+    assert data["ready_goals"] + data["blocked_goals"] == data["total_goals"]
 
     skill_names = {goal["skill_name"] for goal in data["goals"]}
 
@@ -155,6 +159,19 @@ def test_learning_goal_status_update_and_summary(client):
     assert completed_response.json()["status"] == "completed"
 
     final_response = get_roadmap(client, candidate["id"])
+
+    final_data = final_response.json()
+
+    assert final_data["completed_goals"] == 1
+    assert final_data["in_progress_goals"] == 0
+    assert final_data["completion_percentage"] == round(
+        1 / final_data["total_goals"] * 100,
+        2,
+    )
+    assert final_data["completed_estimated_hours"] == goal["estimated_hours"]
+    assert final_data["remaining_estimated_hours"] == (
+        final_data["total_estimated_hours"] - goal["estimated_hours"]
+    )
 
     assert final_response.status_code == 200
     assert final_response.json()["completed_goals"] == 1
@@ -386,6 +403,31 @@ def test_roadmap_exposes_missing_prerequisites(client):
 
     python_goal = next(goal for goal in data["goals"] if goal["skill_name"] == "Python")
 
+    assert sql_goal["is_blocked"] is True
+    assert python_goal["is_blocked"] is False
+
+    complete_response = client.patch(
+        f"/api/v1/candidates/{candidate['id']}/learning-roadmap/{sql_goal['id']}",
+        json={"status": "completed"},
+    )
+    assert complete_response.status_code == 200
+
+    updated_response = get_roadmap(client, candidate["id"])
+    assert updated_response.status_code == 200
+
+    updated_data = updated_response.json()
+    completed_sql = next(
+        goal for goal in updated_data["goals"] if goal["skill_name"] == "SQL"
+    )
+
+    assert completed_sql["status"] == "completed"
+    assert completed_sql["is_ready"] is True
+    assert completed_sql["is_blocked"] is False
+    assert updated_data["blocked_goals"] == 0
+
+    assert data["blocked_goals"] >= 1
+    assert data["ready_goals"] + data["blocked_goals"] == data["total_goals"]
+
     assert python_goal["is_ready"] is True
 
 
@@ -438,3 +480,121 @@ def test_regeneration_preserves_prerequisite_goal_progress(client):
 
     assert updated_python_goal["id"] == python_goal["id"]
     assert updated_python_goal["status"] == "in_progress"
+
+
+def test_roadmap_prioritizes_in_progress_goals(client):
+    candidate = create_candidate(client)
+    add_skill(client, candidate["id"], "Python")
+
+    company = create_company(client)
+
+    create_roadmap_job(
+        client,
+        company["id"],
+        "progress-priority-001",
+        "Python developer with SQL, Docker and FastAPI experience.",
+    )
+
+    response = generate_roadmap(client, candidate["id"])
+    assert response.status_code == 200, response.text
+
+    goals = response.json()["goals"]
+    assert len(goals) >= 2
+
+    planned_goal = goals[0]
+
+    update_response = client.patch(
+        f"/api/v1/candidates/{candidate['id']}/learning-roadmap/{planned_goal['id']}",
+        json={"status": "in_progress"},
+    )
+    assert update_response.status_code == 200
+
+    updated_response = get_roadmap(client, candidate["id"])
+    assert updated_response.status_code == 200
+
+    updated_goals = updated_response.json()["goals"]
+
+    assert updated_goals[0]["id"] == planned_goal["id"]
+    assert updated_goals[0]["status"] == "in_progress"
+
+
+def test_roadmap_updates_market_demand_and_preserves_progress(client):
+    candidate = create_candidate(client)
+    add_skill(client, candidate["id"], "Python")
+
+    company = create_company(client)
+
+    # Initial market: SQL is more frequently required than Docker.
+    create_roadmap_job(
+        client,
+        company["id"],
+        "market-demand-sql-001",
+        "Python developer with SQL experience required.",
+    )
+    create_roadmap_job(
+        client,
+        company["id"],
+        "market-demand-sql-002",
+        "Python developer with SQL experience required.",
+    )
+    create_roadmap_job(
+        client,
+        company["id"],
+        "market-demand-docker-001",
+        "Python developer with Docker experience required.",
+    )
+
+    first_response = generate_roadmap(client, candidate["id"])
+    assert first_response.status_code == 200, first_response.text
+
+    first_data = first_response.json()
+
+    sql_goal = next(goal for goal in first_data["goals"] if goal["skill_name"] == "SQL")
+    docker_goal = next(
+        goal for goal in first_data["goals"] if goal["skill_name"] == "Docker"
+    )
+
+    initial_sql_demand = sql_goal["demand_percentage"]
+    initial_docker_demand = docker_goal["demand_percentage"]
+
+    assert initial_sql_demand > initial_docker_demand
+
+    # Start learning SQL.
+    update_response = client.patch(
+        f"/api/v1/candidates/{candidate['id']}/learning-roadmap/{sql_goal['id']}",
+        json={"status": "in_progress"},
+    )
+    assert update_response.status_code == 200
+
+    # Market changes: three additional jobs require Docker.
+    for index in range(1, 4):
+        create_roadmap_job(
+            client,
+            company["id"],
+            f"market-demand-docker-new-{index}",
+            "Python developer with Docker experience required.",
+        )
+
+    second_response = generate_roadmap(client, candidate["id"])
+    assert second_response.status_code == 200, second_response.text
+
+    second_data = second_response.json()
+
+    updated_sql = next(
+        goal for goal in second_data["goals"] if goal["skill_name"] == "SQL"
+    )
+    updated_docker = next(
+        goal for goal in second_data["goals"] if goal["skill_name"] == "Docker"
+    )
+
+    # Market demand must be recalculated.
+    assert updated_sql["demand_percentage"] < initial_sql_demand
+    assert updated_docker["demand_percentage"] > initial_docker_demand
+
+    # Existing learning progress must survive regeneration.
+    assert updated_sql["id"] == sql_goal["id"]
+    assert updated_sql["status"] == "in_progress"
+
+    # Priority must reflect the changed demand.
+    assert updated_docker["priority"] == "high"
+    assert updated_sql["priority"] == "medium"
