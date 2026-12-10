@@ -31,19 +31,37 @@ job matching, and machine learning workflows.
 
 ## 3. Database Entities
 
-Initial entities:
+The database contains entities supporting job intelligence,
+candidate profiles, recommendations, and learning progress.
+
+Core entities:
 
 - Company
 - Job
 - Skill
 - JobSkill
+- Candidate
+- CandidateSkill
+- RecommendationFeedback
+- CandidateLearningGoal
+- CandidateLearningMilestone
+
+Additional entities support skill prerequisites,
+learning resources, and learning progress.
 
 ## 4. Relationships
 
 - One company can publish multiple jobs.
 - One job can require multiple skills.
 - One skill can belong to multiple jobs.
-- JobSkill represents the many-to-many relationship.
+- JobSkill represents the many-to-many job-skill relationship.
+- One candidate can have multiple candidate skills.
+- Candidates can receive personalized job recommendations.
+- Recommendation feedback records candidate interactions.
+- One candidate can have multiple learning goals.
+- One learning goal can contain multiple milestones.
+- Milestones track progress towards individual learning goals.
+
 
 ## 5. Technology Decisions
 
@@ -65,12 +83,15 @@ Initial entities:
 
 ## 7. Future Extensions
 
+Potential future improvements include:
+
 - Authentication and authorization.
 - Background job processing.
-- Job ingestion pipelines.
-- NLP skill extraction.
+- Automated job ingestion pipelines.
 - Semantic job matching.
-- Recommendation engine.
+- Advanced recommendation models.
+- Frontend dashboard and visualization.
+- Deployment and production monitoring.
 
 ## 8. Job Management Module
 
@@ -102,3 +123,34 @@ Persists job and company records in PostgreSQL.
 - Delete job
 - Search and filter vacancies
 - Paginate results
+
+## 9. Learning and Progress Tracking Module
+
+The learning module helps candidates address skill gaps
+identified through job-market analysis.
+
+### Learning Roadmaps
+
+Generates personalized learning goals based on candidate
+skills and job requirements.
+
+### Learning Milestones
+
+Allows candidates to divide learning goals into smaller
+tasks with estimated hours and progress statuses.
+
+Supported milestone statuses:
+
+- planned
+- in_progress
+- completed
+
+### Progress Tracking
+
+Tracks completed milestones and calculates goal-level
+completion percentages.
+
+A learning goal cannot be marked as completed while
+it contains unfinished milestones.
+
+Roadmap regeneration preserves existing milestone progress.

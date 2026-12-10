@@ -25,6 +25,10 @@ class LearningGoalNotFoundError(Exception):
     pass
 
 
+class LearningGoalIncompleteMilestonesError(Exception):
+    pass
+
+
 class LearningRoadmapService:
     def __init__(self, db: Session) -> None:
         self.db = db
@@ -77,6 +81,30 @@ class LearningRoadmapService:
             -goal.demand_percentage,
             goal.estimated_hours,
             goal.skill.name.casefold(),
+        )
+
+    @staticmethod
+    def _build_goal_response(
+        goal: CandidateLearningGoal,
+        updates: dict | None = None,
+    ) -> LearningGoalResponse:
+        milestones = goal.milestones
+        total = len(milestones)
+        completed = sum(milestone.status == "completed" for milestone in milestones)
+
+        progress = round(completed / total * 100, 2) if total else 0.0
+
+        response_updates = {
+            "total_milestones": total,
+            "completed_milestones": completed,
+            "milestone_completion_percentage": progress,
+        }
+
+        if updates:
+            response_updates.update(updates)
+
+        return LearningGoalResponse.model_validate(goal).model_copy(
+            update=response_updates,
         )
 
     @classmethod
@@ -164,13 +192,14 @@ class LearningRoadmapService:
 
             is_blocked = bool(missing_names) and goal.status != "completed"
 
-            item = LearningGoalResponse.model_validate(goal).model_copy(
-                update={
+            item = LearningRoadmapService._build_goal_response(
+                goal,
+                updates={
                     "prerequisites": prerequisite_names,
                     "missing_prerequisites": missing_names,
                     "is_ready": not missing_names or goal.status == "completed",
                     "is_blocked": is_blocked,
-                }
+                },
             )
 
             items.append(item)
@@ -379,6 +408,20 @@ class LearningRoadmapService:
         self.candidates.get_candidate(candidate_id)
 
         try:
+            existing_goal = self.goals.get_by_candidate_and_id(
+                candidate_id,
+                goal_id,
+            )
+
+            if existing_goal is None:
+                raise LearningGoalNotFoundError()
+
+            if status == "completed" and any(
+                milestone.status != "completed"
+                for milestone in existing_goal.milestones
+            ):
+                raise LearningGoalIncompleteMilestonesError()
+
             goal = self.goals.update_status(
                 candidate_id=candidate_id,
                 goal_id=goal_id,
@@ -391,7 +434,7 @@ class LearningRoadmapService:
             self.db.commit()
             self.db.refresh(goal)
 
-            return LearningGoalResponse.model_validate(goal)
+            return self._build_goal_response(goal)
 
         except Exception:
             self.db.rollback()
