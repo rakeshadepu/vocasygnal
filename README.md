@@ -73,6 +73,11 @@ The primary objectives are:
 - Calculate learning goal completion percentages.
 - Preserve learning progress when roadmaps are regenerated.
 - Prevent completion of goals with unfinished milestones.
+- View learning progress through a responsive dashboard.
+- Monitor total, completed, in-progress and planned learning goals.
+- Visualise learning hours and milestone completion.
+- Track individual skill progress, resources and recent learning activity.
+- Switch between light, dark and system appearance themes.
 
 ### Job Market Analytics
 - Analyse in-demand skills.
@@ -167,18 +172,23 @@ Hosting providers may change depending on free-tier availability and deployment 
 
 ```text
 vocasygnal/
-│
 ├── frontend/
 │   ├── public/
 │   ├── src/
 │   │   ├── components/
-│   │   ├── pages/
+│   │   │   ├── common/
+│   │   │   └── dashboard/
 │   │   ├── hooks/
 │   │   ├── services/
 │   │   ├── types/
-│   │   └── utils/
-│   ├── tests/
-│   └── package.json
+│   │   ├── test/
+│   │   ├── utils/
+│   │   ├── App.tsx
+│   │   ├── App.css
+│   │   └── index.css
+│   ├── .env.example
+│   ├── package.json
+│   └── vite.config.ts
 │
 ├── backend/
 │   ├── app/
