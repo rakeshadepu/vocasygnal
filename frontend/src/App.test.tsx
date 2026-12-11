@@ -8,6 +8,12 @@ vi.mock("./services/learningProgressApi", () => ({
   getLearningProgress: vi.fn(),
 }));
 
+vi.mock("./components/roadmap/LearningRoadmap", () => ({
+  default: ({ candidateId }: { candidateId: string }) => (
+    <div data-testid="learning-roadmap">Roadmap for {candidateId}</div>
+  ),
+}));
+
 vi.mock("./hooks/useTheme", () => ({
   useTheme: () => ({
     preference: "system",
@@ -224,5 +230,95 @@ describe("App", () => {
     expect(
       screen.getByText("No recent learning activity yet."),
     ).toBeInTheDocument();
+  });
+
+  it("shows navigation after submitting a candidate ID", async () => {
+    mockedGetLearningProgress.mockResolvedValue(mockProgress);
+
+    render(<App />);
+
+    fireEvent.change(screen.getByLabelText("Candidate ID"), {
+      target: { value: "candidate-123" },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "View progress" }));
+
+    await screen.findByRole("heading", { name: "Learning overview" });
+
+    expect(
+      screen.getByRole("button", { name: "Learning dashboard" }),
+    ).toBeInTheDocument();
+
+    expect(
+      screen.getByRole("button", { name: "Learning roadmap" }),
+    ).toBeInTheDocument();
+  });
+
+  it("switches from dashboard to learning roadmap", async () => {
+    mockedGetLearningProgress.mockResolvedValue(mockProgress);
+
+    render(<App />);
+
+    fireEvent.change(screen.getByLabelText("Candidate ID"), {
+      target: { value: "candidate-123" },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "View progress" }));
+
+    await screen.findByRole("heading", { name: "Learning overview" });
+
+    fireEvent.click(screen.getByRole("button", { name: "Learning roadmap" }));
+
+    expect(screen.getByTestId("learning-roadmap")).toHaveTextContent(
+      "Roadmap for candidate-123",
+    );
+
+    expect(
+      screen.queryByRole("heading", { name: "Learning overview" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("switches back from roadmap to dashboard", async () => {
+    mockedGetLearningProgress.mockResolvedValue(mockProgress);
+
+    render(<App />);
+
+    fireEvent.change(screen.getByLabelText("Candidate ID"), {
+      target: { value: "candidate-123" },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "View progress" }));
+
+    await screen.findByRole("heading", { name: "Learning overview" });
+
+    fireEvent.click(screen.getByRole("button", { name: "Learning roadmap" }));
+
+    expect(screen.getByTestId("learning-roadmap")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Learning dashboard" }));
+
+    expect(
+      screen.getByRole("heading", { name: "Learning overview" }),
+    ).toBeInTheDocument();
+
+    expect(screen.queryByTestId("learning-roadmap")).not.toBeInTheDocument();
+  });
+
+  it("keeps the dashboard as the default view after loading a candidate", async () => {
+    mockedGetLearningProgress.mockResolvedValue(mockProgress);
+
+    render(<App />);
+
+    fireEvent.change(screen.getByLabelText("Candidate ID"), {
+      target: { value: "candidate-123" },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "View progress" }));
+
+    expect(
+      await screen.findByRole("heading", { name: "Learning overview" }),
+    ).toBeInTheDocument();
+
+    expect(screen.queryByTestId("learning-roadmap")).not.toBeInTheDocument();
   });
 });
