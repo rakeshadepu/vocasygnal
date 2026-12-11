@@ -7,8 +7,10 @@ import DashboardOverview from "./components/dashboard/DashboardOverview";
 import LearningAnalytics from "./components/dashboard/LearningAnalytics";
 import SkillProgress from "./components/dashboard/SkillProgress";
 import RecentActivity from "./components/dashboard/RecentActivity";
+import LearningRoadmap from "./components/roadmap/LearningRoadmap";
 import "./App.css";
 
+type ActiveView = "dashboard" | "roadmap";
 
 function App() {
   const [candidateInput, setCandidateInput] = useState("");
@@ -16,6 +18,8 @@ function App() {
   const [data, setData] = useState<LearningProgressResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [activeView, setActiveView] = useState<ActiveView>("dashboard");
+
   const { preference, setPreference, resolvedTheme } = useTheme();
 
   useEffect(() => {
@@ -65,6 +69,7 @@ function App() {
     }
 
     setCandidateId(trimmedId);
+    setActiveView("dashboard");
   }
 
   return (
@@ -78,9 +83,15 @@ function App() {
       <section className="page-heading">
         <div>
           <p className="eyebrow">YOUR DEVELOPMENT</p>
-          <h1>Learning dashboard</h1>
+          <h1>
+            {activeView === "dashboard"
+              ? "Learning dashboard"
+              : "Learning roadmap"}
+          </h1>
           <p className="subtitle">
-            Track your goals, build skills, and keep your learning on course.
+            {activeView === "dashboard"
+              ? "Track your goals, build skills, and keep your learning on course."
+              : "Turn your skill gaps into a structured learning plan."}
           </p>
         </div>
 
@@ -104,44 +115,74 @@ function App() {
         </form>
       </section>
 
-      {error && (
-        <div className="state-message error-message" role="alert">
-          <strong>Could not load learning progress</strong>
-          <span>{error}</span>
-        </div>
+      {candidateId && (
+        <nav className="page-navigation" aria-label="Learning sections">
+          <button
+            type="button"
+            className={activeView === "dashboard" ? "active" : ""}
+            aria-current={activeView === "dashboard" ? "page" : undefined}
+            onClick={() => setActiveView("dashboard")}
+          >
+            Learning dashboard
+          </button>
+
+          <button
+            type="button"
+            className={activeView === "roadmap" ? "active" : ""}
+            aria-current={activeView === "roadmap" ? "page" : undefined}
+            onClick={() => setActiveView("roadmap")}
+          >
+            Learning roadmap
+          </button>
+        </nav>
       )}
 
-      {loading && (
-        <div className="state-message" role="status">
-          Loading your learning data...
-        </div>
-      )}
-
-      {!data && !loading && !error && (
-        <section className="welcome-panel">
-          <div className="welcome-icon">↗</div>
-          <h2>Your learning journey starts here</h2>
-          <p>
-            Enter your candidate ID above to see your learning goals,
-            milestones, estimated hours, and recent activity.
-          </p>
-        </section>
-      )}
-
-      {data && !loading && (
+      {activeView === "dashboard" && (
         <>
-          <DashboardOverview overview={data.overview} />
+          {error && (
+            <div className="state-message error-message" role="alert">
+              <strong>Could not load learning progress</strong>
+              <span>{error}</span>
+            </div>
+          )}
 
-          <LearningAnalytics
-            hours={data.hours}
-            milestones={data.milestones}
-            milestoneHours={data.milestone_hours}
-          />
+          {loading && (
+            <div className="state-message" role="status">
+              Loading your learning data...
+            </div>
+          )}
 
-          <SkillProgress skills={data.skill_progress} />
+          {!data && !loading && !error && (
+            <section className="welcome-panel">
+              <div className="welcome-icon">↗</div>
+              <h2>Your learning journey starts here</h2>
+              <p>
+                Enter your candidate ID above to see your learning goals,
+                milestones, estimated hours, and recent activity.
+              </p>
+            </section>
+          )}
 
-          <RecentActivity activities={data.recent_activity} />
+          {data && !loading && (
+            <>
+              <DashboardOverview overview={data.overview} />
+
+              <LearningAnalytics
+                hours={data.hours}
+                milestones={data.milestones}
+                milestoneHours={data.milestone_hours}
+              />
+
+              <SkillProgress skills={data.skill_progress} />
+
+              <RecentActivity activities={data.recent_activity} />
+            </>
+          )}
         </>
+      )}
+
+      {activeView === "roadmap" && candidateId && (
+        <LearningRoadmap key={candidateId} candidateId={candidateId} />
       )}
 
       <footer className="footer">

@@ -1,75 +1,228 @@
-# React + TypeScript + Vite
+# VocaSygnal Frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+The VocaSygnal frontend is a responsive React and TypeScript application for exploring learning progress and managing personalized learning roadmaps.
 
-Currently, two official plugins are available:
+Built with React, TypeScript, Vite and CSS.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Features
 
-## React Compiler
+### Learning Progress Dashboard
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+- Overview of learning goals and completion percentage.
+- Estimated, completed and remaining learning hours.
+- Milestone completion analytics.
+- Skill-level progress.
+- Recent learning activity.
+- Loading, empty and error states.
 
-## Expanding the ESLint configuration
+### Learning Roadmap Management
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+- View personalized learning goals generated from candidate skill gaps.
+- Generate or refresh a learning roadmap.
+- Track goal statuses: planned, in progress and completed.
+- View goal priorities, estimated hours, skill demand and prerequisites.
+- View and create learning milestones.
+- Update milestone statuses.
+- Browse recommended learning resources for each goal.
+- Track resource progress.
+- Validate user input and display API operation feedback.
 
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
+### User Experience
 
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
+- Responsive layouts for desktop, tablet and mobile.
+- Light, dark and system appearance preferences.
+- Accessible navigation, form labels and status indicators.
+- Consistent components and shared design styles.
+- Loading, empty, success and error states.
+- External resource links opened safely in a new tab.
 
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+## Technology Stack
 
+- React
+- TypeScript
+- Vite
+- CSS
+- Vitest
+- React Testing Library
+- ESLint
+
+## Project Structure
+
+```text
+frontend/
+├── src/
+│   ├── components/
+│   │   ├── dashboard/
+│   │   ├── roadmap/
+│   │   └── common/
+│   ├── hooks/
+│   ├── services/
+│   ├── types/
+│   ├── utils/
+│   ├── App.tsx
+│   ├── App.css
+│   └── main.tsx
+├── public/
+├── package.json
+└── README.md
 ```
 
-You can also install [eslint-plugin-react-x](https://npmx.dev/package/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://npmx.dev/package/eslint-plugin-react-dom) for React-specific lint rules:
+## Getting Started
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+### Prerequisites
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+- Node.js (LTS recommended)
+- npm
+- A running VocaSygnal backend API
 
+### Installation
+
+From the frontend directory:
+
+```bash
+npm install
 ```
+
+### Environment Configuration
+
+Create a `.env` file in the frontend directory:
+
+```env
+VITE_API_BASE_URL=http://localhost:8000/api/v1
+```
+
+Change the URL to match your backend deployment.
+
+Do not put API secrets, private credentials or sensitive tokens in Vite environment variables. Variables prefixed with `VITE_` are exposed to the browser.
+
+### Start Development Server
+
+```bash
+npm run dev
+```
+
+The application will be available at the local URL displayed by Vite, normally:
+
+```text
+http://localhost:5173
+```
+
+## Using the Application
+
+1. Start the VocaSygnal backend.
+2. Open the frontend in your browser.
+3. Enter your candidate ID.
+4. Select **View progress** to load your learning dashboard.
+5. Use the navigation to switch between the dashboard and learning roadmap.
+6. Generate a roadmap if one has not yet been created.
+7. Open a learning goal to manage its milestones and recommended resources.
+8. Update statuses as you make progress.
+
+## Backend API Integration
+
+The frontend communicates with the VocaSygnal REST API.
+
+### Learning Progress
+
+```http
+GET /api/v1/candidates/{candidate_id}/learning-progress
+```
+
+### Learning Roadmap
+
+```http
+GET  /api/v1/candidates/{candidate_id}/learning-roadmap
+
+POST /api/v1/candidates/{candidate_id}/learning-roadmap/generate
+
+PATCH /api/v1/candidates/{candidate_id}/learning-roadmap/{goal_id}
+```
+
+### Learning Milestones
+
+```http
+GET  /api/v1/candidates/{candidate_id}/learning-roadmap/{goal_id}/milestones
+
+POST /api/v1/candidates/{candidate_id}/learning-roadmap/{goal_id}/milestones
+
+PATCH /api/v1/candidates/{candidate_id}/learning-roadmap/{goal_id}/milestones/{milestone_id}
+```
+
+### Recommended Learning Resources
+
+```http
+GET /api/v1/candidates/{candidate_id}/learning-roadmap/{goal_id}/resources
+
+PUT /api/v1/candidates/{candidate_id}/learning-roadmap/{goal_id}/resources/{resource_id}
+```
+
+## Current API Limitations
+
+The frontend reflects the operations currently supported by the backend.
+
+| Operation | Availability |
+|---|---|
+| View and generate learning goals | Supported |
+| Update goal status | Supported |
+| Create milestones | Supported |
+| Update milestone status | Supported |
+| Edit or delete milestones | Not supported |
+| Create or delete individual learning goals | Not supported |
+| View recommended resources | Supported |
+| Update resource progress | Supported |
+| Edit or delete resource entries | Not supported |
+
+**Important implementation details:**
+
+- Learning goals are generated from candidate skill gaps. They cannot currently be created or deleted individually.
+- A goal can only be marked completed when all its milestones are completed.
+- Milestones can be created and their statuses updated, but cannot currently be edited or deleted.
+- Resource recommendations are retrieved for individual learning goals.
+- Resource progress can be tracked, but resource entries cannot currently be edited or deleted.
+- The backend supports creating shared resource catalog entries. However, the frontend does not currently expose this operation because a general skills-listing endpoint is not available for selecting skill IDs.
+
+These limitations can be addressed when the corresponding backend capabilities become available.
+
+## Testing and Quality Checks
+
+Run the frontend test suite:
+
+```bash
+npm run test
+```
+
+Run TypeScript checks:
+
+```bash
+npx tsc --noEmit
+```
+
+Run ESLint:
+
+```bash
+npm run lint
+```
+
+Create a production build:
+
+```bash
+npm run build
+```
+
+## Development Principles
+
+The frontend follows these principles:
+
+- Reusable and maintainable React components.
+- Strict TypeScript typing.
+- Separation of UI, API services and data types.
+- Accessible and responsive interfaces.
+- Consistent light and dark theme support.
+- Safe handling of external links and user input.
+- No exposure of private credentials in client-side code.
+- Meaningful error handling and predictable UI states.
+- Automated testing for components and API services.
+
+## License
+
+See the repository's root-level license file for licensing information.
