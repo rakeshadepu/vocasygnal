@@ -71,6 +71,10 @@ export function getCandidateRecommendations(
     params.set("min_match", String(filters.min_match));
   }
 
+  if (filters.sort_by && filters.sort_by !== "relevance") {
+    params.set("sort_by", filters.sort_by);
+  }
+
   params.set("page", String(filters.page ?? 1));
   params.set("page_size", String(filters.page_size ?? 20));
 

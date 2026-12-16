@@ -21,21 +21,24 @@ interface JobRecommendationsProps {
 
 const PAGE_SIZE = 10;
 
+const DEFAULT_FILTERS: Filters = {
+  location: "",
+  employment_type: "",
+  min_match: 0,
+  sort_by: "relevance",
+};
+
 function getErrorMessage(error: unknown, fallback: string): string {
   return error instanceof Error ? error.message : fallback;
 }
 
 function JobRecommendations({ candidateId }: JobRecommendationsProps) {
   const [filters, setFilters] = useState<Filters>({
-    location: "",
-    employment_type: "",
-    min_match: 0,
+    ...DEFAULT_FILTERS,
   });
 
   const [appliedFilters, setAppliedFilters] = useState<Filters>({
-    location: "",
-    employment_type: "",
-    min_match: 0,
+    ...DEFAULT_FILTERS,
   });
 
   const [page, setPage] = useState(1);
@@ -53,12 +56,15 @@ function JobRecommendations({ candidateId }: JobRecommendationsProps) {
   const [error, setError] = useState("");
 
   const [expandedJobId, setExpandedJobId] = useState<string | null>(null);
+
   const [explanations, setExplanations] = useState<
     Record<string, RecommendationExplanation>
   >({});
+
   const [explanationLoadingJobId, setExplanationLoadingJobId] = useState<
     string | null
   >(null);
+
   const [explanationError, setExplanationError] = useState("");
 
   const explanationController = useRef<AbortController | null>(null);
@@ -66,6 +72,7 @@ function JobRecommendations({ candidateId }: JobRecommendationsProps) {
   const [feedbackLoadingJobId, setFeedbackLoadingJobId] = useState<
     string | null
   >(null);
+
   const [feedbackError, setFeedbackError] = useState("");
 
   const loadRecommendations = useCallback(
@@ -111,6 +118,7 @@ function JobRecommendations({ candidateId }: JobRecommendationsProps) {
         if (signal.aborted) return;
 
         setRecommendations(null);
+
         setError(
           getErrorMessage(
             err,
@@ -222,22 +230,16 @@ function JobRecommendations({ candidateId }: JobRecommendationsProps) {
     setPage(1);
     setAppliedFilters({ ...filters });
     setExpandedJobId(null);
-    setRefreshKey((current) => current + 1);
   }
 
   function handleResetFilters() {
-    const defaults: Filters = {
-      location: "",
-      employment_type: "",
-      min_match: 0,
-    };
+    const defaults = { ...DEFAULT_FILTERS };
 
     setLoading(true);
     setFilters(defaults);
     setAppliedFilters(defaults);
     setPage(1);
     setExpandedJobId(null);
-    setRefreshKey((current) => current + 1);
   }
 
   function handleRetry() {
@@ -260,7 +262,9 @@ function JobRecommendations({ candidateId }: JobRecommendationsProps) {
       <div className="recommendations-intro">
         <div>
           <p className="eyebrow">YOUR NEXT OPPORTUNITY</p>
+
           <h2>Personalized job recommendations</h2>
+
           <p>
             Discover opportunities ranked by your skills, experience and
             feedback.
@@ -277,6 +281,7 @@ function JobRecommendations({ candidateId }: JobRecommendationsProps) {
 
       <RecommendationFilters
         filters={filters}
+        appliedFilters={appliedFilters}
         onChange={setFilters}
         onApply={handleApplyFilters}
         onReset={handleResetFilters}
@@ -302,11 +307,13 @@ function JobRecommendations({ candidateId }: JobRecommendationsProps) {
           role="alert"
         >
           <h3>Could not load recommendations</h3>
+
           <p>
             {error.includes("Candidate has no skills")
               ? "Add skills to your candidate profile before requesting personalized recommendations."
               : error}
           </p>
+
           <button type="button" onClick={handleRetry}>
             Try again
           </button>
@@ -318,10 +325,12 @@ function JobRecommendations({ candidateId }: JobRecommendationsProps) {
           {recommendations.items.length === 0 ? (
             <div className="recommendations-state recommendations-empty">
               <h3>No matching jobs found</h3>
+
               <p>
-                Try adjusting your location, employment type or minimum match
-                filters.
+                Try adjusting your location, employment type, minimum match or
+                sorting preferences.
               </p>
+
               <button type="button" onClick={handleResetFilters}>
                 Clear filters
               </button>
