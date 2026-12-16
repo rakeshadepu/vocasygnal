@@ -86,7 +86,7 @@ describe("App", () => {
 
     expect(screen.getByLabelText("Candidate ID")).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "View progress" }),
+      screen.getByRole("button", { name: "Load candidate" }),
     ).toBeInTheDocument();
 
     expect(mockedGetLearningProgress).not.toHaveBeenCalled();
@@ -101,7 +101,7 @@ describe("App", () => {
       target: { value: "candidate-123" },
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "View progress" }));
+    fireEvent.click(screen.getByRole("button", { name: "Load candidate" }));
 
     expect(
       await screen.findByRole("heading", { name: "Learning overview" }),
@@ -122,7 +122,7 @@ describe("App", () => {
       target: { value: "  candidate-123  " },
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "View progress" }));
+    fireEvent.click(screen.getByRole("button", { name: "Load candidate" }));
 
     await waitFor(() => {
       expect(mockedGetLearningProgress).toHaveBeenCalledWith(
@@ -147,7 +147,7 @@ describe("App", () => {
       target: { value: "candidate-123" },
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "View progress" }));
+    fireEvent.click(screen.getByRole("button", { name: "Load candidate" }));
 
     expect(screen.getByRole("status")).toHaveTextContent(
       "Loading your learning data...",
@@ -173,7 +173,7 @@ describe("App", () => {
       target: { value: "unknown-candidate" },
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "View progress" }));
+    fireEvent.click(screen.getByRole("button", { name: "Load candidate" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Candidate not found",
@@ -187,10 +187,10 @@ describe("App", () => {
   it("shows a validation message when the candidate ID is empty", () => {
     render(<App />);
 
-    fireEvent.click(screen.getByRole("button", { name: "View progress" }));
+    fireEvent.click(screen.getByRole("button", { name: "Load candidate" }));
 
     expect(screen.getByRole("alert")).toHaveTextContent(
-      "Enter a candidate ID to view learning progress.",
+      "Enter a candidate ID to continue.",
     );
 
     expect(mockedGetLearningProgress).not.toHaveBeenCalled();
@@ -216,7 +216,7 @@ describe("App", () => {
       target: { value: "candidate-123" },
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "View progress" }));
+    fireEvent.click(screen.getByRole("button", { name: "Load candidate" }));
 
     expect(
       await screen.findByRole("heading", { name: "Learning overview" }),
@@ -241,7 +241,7 @@ describe("App", () => {
       target: { value: "candidate-123" },
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "View progress" }));
+    fireEvent.click(screen.getByRole("button", { name: "Load candidate" }));
 
     await screen.findByRole("heading", { name: "Learning overview" });
 
@@ -263,7 +263,7 @@ describe("App", () => {
       target: { value: "candidate-123" },
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "View progress" }));
+    fireEvent.click(screen.getByRole("button", { name: "Load candidate" }));
 
     await screen.findByRole("heading", { name: "Learning overview" });
 
@@ -287,7 +287,7 @@ describe("App", () => {
       target: { value: "candidate-123" },
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "View progress" }));
+    fireEvent.click(screen.getByRole("button", { name: "Load candidate" }));
 
     await screen.findByRole("heading", { name: "Learning overview" });
 
@@ -313,7 +313,7 @@ describe("App", () => {
       target: { value: "candidate-123" },
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "View progress" }));
+    fireEvent.click(screen.getByRole("button", { name: "Load candidate" }));
 
     expect(
       await screen.findByRole("heading", { name: "Learning overview" }),

@@ -1,6 +1,6 @@
 # VocaSygnal Frontend
 
-The VocaSygnal frontend is a responsive React and TypeScript application for exploring learning progress and managing personalized learning roadmaps.
+The VocaSygnal frontend is a responsive React and TypeScript application for exploring learning progress, managing personalized learning roadmaps and discovering personalized job opportunities based on candidate skills, experience and feedback.
 
 Built with React, TypeScript, Vite and CSS.
 
@@ -27,6 +27,18 @@ Built with React, TypeScript, Vite and CSS.
 - Track resource progress.
 - Validate user input and display API operation feedback.
 
+### Personalized Job Recommendations
+
+- View job opportunities ranked by candidate skills and experience.
+- Display skill match percentages and personalization scores.
+- Explore matched skills and skills that need improvement.
+- View detailed recommendation explanations and skill score breakdowns.
+- Filter opportunities by location, employment type and minimum match percentage.
+- Submit feedback: interested, not interested, saved or applied.
+- Navigate paginated recommendation results.
+- Open original job postings through safely handled external links.
+- Handle loading, empty, error and retry states.
+
 ### User Experience
 
 - Responsive layouts for desktop, tablet and mobile.
@@ -38,7 +50,7 @@ Built with React, TypeScript, Vite and CSS.
 
 ## Technology Stack
 
-- React
+- React 19
 - TypeScript
 - Vite
 - CSS
@@ -52,9 +64,10 @@ Built with React, TypeScript, Vite and CSS.
 frontend/
 ├── src/
 │   ├── components/
+│   │   ├── common/
 │   │   ├── dashboard/
 │   │   ├── roadmap/
-│   │   └── common/
+│   │   └── recommendations/
 │   ├── hooks/
 │   ├── services/
 │   ├── types/
@@ -93,7 +106,7 @@ VITE_API_BASE_URL=http://localhost:8000/api/v1
 
 Change the URL to match your backend deployment.
 
-Do not put API secrets, private credentials or sensitive tokens in Vite environment variables. Variables prefixed with `VITE_` are exposed to the browser.
+**Security note:** Do not put API secrets, private credentials or sensitive tokens in Vite environment variables. Variables prefixed with `VITE_` are exposed to the browser.
 
 ### Start Development Server
 
@@ -112,49 +125,92 @@ http://localhost:5173
 1. Start the VocaSygnal backend.
 2. Open the frontend in your browser.
 3. Enter your candidate ID.
-4. Select **View progress** to load your learning dashboard.
-5. Use the navigation to switch between the dashboard and learning roadmap.
-6. Generate a roadmap if one has not yet been created.
-7. Open a learning goal to manage its milestones and recommended resources.
-8. Update statuses as you make progress.
+4. Select **Load candidate**.
+5. Use the navigation to switch between:
+   - Learning dashboard
+   - Learning roadmap
+   - Job recommendations
+6. Generate a learning roadmap if one has not yet been created.
+7. Open learning goals to manage milestones and recommended resources.
+8. Explore personalized job recommendations, apply filters and review match explanations.
+9. Submit feedback on recommended jobs to personalize future recommendations.
+
+**Note:** Job recommendations require the candidate to have skills registered in the backend.
 
 ## Backend API Integration
 
 The frontend communicates with the VocaSygnal REST API.
 
+All endpoints below use the configured API base URL.
+
 ### Learning Progress
 
 ```http
-GET /api/v1/candidates/{candidate_id}/learning-progress
+GET /candidates/{candidate_id}/learning-progress
 ```
 
 ### Learning Roadmap
 
 ```http
-GET  /api/v1/candidates/{candidate_id}/learning-roadmap
+GET   /candidates/{candidate_id}/learning-roadmap
 
-POST /api/v1/candidates/{candidate_id}/learning-roadmap/generate
+POST  /candidates/{candidate_id}/learning-roadmap/generate
 
-PATCH /api/v1/candidates/{candidate_id}/learning-roadmap/{goal_id}
+PATCH /candidates/{candidate_id}/learning-roadmap/{goal_id}
 ```
 
 ### Learning Milestones
 
 ```http
-GET  /api/v1/candidates/{candidate_id}/learning-roadmap/{goal_id}/milestones
+GET   /candidates/{candidate_id}/learning-roadmap/{goal_id}/milestones
 
-POST /api/v1/candidates/{candidate_id}/learning-roadmap/{goal_id}/milestones
+POST  /candidates/{candidate_id}/learning-roadmap/{goal_id}/milestones
 
-PATCH /api/v1/candidates/{candidate_id}/learning-roadmap/{goal_id}/milestones/{milestone_id}
+PATCH /candidates/{candidate_id}/learning-roadmap/{goal_id}/milestones/{milestone_id}
 ```
 
 ### Recommended Learning Resources
 
 ```http
-GET /api/v1/candidates/{candidate_id}/learning-roadmap/{goal_id}/resources
+GET /candidates/{candidate_id}/learning-roadmap/{goal_id}/resources
 
-PUT /api/v1/candidates/{candidate_id}/learning-roadmap/{goal_id}/resources/{resource_id}
+PUT /candidates/{candidate_id}/learning-roadmap/{goal_id}/resources/{resource_id}
 ```
+
+### Personalized Job Recommendations
+
+```http
+GET /candidates/{candidate_id}/recommendations
+
+GET /candidates/{candidate_id}/recommendations/{job_id}/explanation
+
+GET /candidates/{candidate_id}/recommendations/evaluation
+```
+
+Supported recommendation query parameters:
+
+- `location`
+- `employment_type`
+- `min_match`
+- `page`
+- `page_size`
+
+### Recommendation Feedback
+
+```http
+PUT    /candidates/{candidate_id}/feedback/{job_id}
+
+GET    /candidates/{candidate_id}/feedback
+
+DELETE /candidates/{candidate_id}/feedback/{job_id}
+```
+
+Supported feedback statuses:
+
+- `interested`
+- `not_interested`
+- `saved`
+- `applied`
 
 ## Current API Limitations
 
@@ -171,6 +227,12 @@ The frontend reflects the operations currently supported by the backend.
 | View recommended resources | Supported |
 | Update resource progress | Supported |
 | Edit or delete resource entries | Not supported |
+| View personalized job recommendations | Supported |
+| Filter recommendations and paginate results | Supported |
+| View recommendation explanations | Supported |
+| Submit recommendation feedback | Supported |
+| View recommendation evaluation metrics | Backend supported; no dedicated frontend view |
+| Remove recommendation feedback | Backend supported; no dedicated frontend action |
 
 **Important implementation details:**
 
@@ -180,6 +242,10 @@ The frontend reflects the operations currently supported by the backend.
 - Resource recommendations are retrieved for individual learning goals.
 - Resource progress can be tracked, but resource entries cannot currently be edited or deleted.
 - The backend supports creating shared resource catalog entries. However, the frontend does not currently expose this operation because a general skills-listing endpoint is not available for selecting skill IDs.
+- Job recommendations require the candidate to have skills registered in the backend.
+- Recommendation filtering and pagination are handled by the backend API.
+- Recommendation scores and explanations are provided by the backend; the frontend does not reimplement the recommendation algorithm.
+- Feedback influences future recommendation personalization.
 
 These limitations can be addressed when the corresponding backend capabilities become available.
 
@@ -209,6 +275,12 @@ Create a production build:
 npm run build
 ```
 
+Check for whitespace errors in Git changes:
+
+```bash
+git diff --check
+```
+
 ## Development Principles
 
 The frontend follows these principles:
@@ -217,11 +289,15 @@ The frontend follows these principles:
 - Strict TypeScript typing.
 - Separation of UI, API services and data types.
 - Accessible and responsive interfaces.
-- Consistent light and dark theme support.
+- Consistent light, dark and system theme support.
 - Safe handling of external links and user input.
 - No exposure of private credentials in client-side code.
 - Meaningful error handling and predictable UI states.
 - Automated testing for components and API services.
+- Recommendation scores and explanations are sourced from backend APIs.
+- Candidate data and feedback are handled through API services rather than browser credential storage.
+- Paginated data requests support cancellation to avoid stale responses.
+- Minimal dependencies and efficient rendering.
 
 ## License
 
