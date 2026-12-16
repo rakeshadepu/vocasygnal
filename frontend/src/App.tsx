@@ -10,8 +10,9 @@ import RecentActivity from "./components/dashboard/RecentActivity";
 import LearningRoadmap from "./components/roadmap/LearningRoadmap";
 import JobRecommendations from "./components/recommendations/JobRecommendations";
 import "./App.css";
+import { SavedJobs } from "./components/savedJobs/SavedJobs";
 
-type ActiveView = "dashboard" | "roadmap" | "recommendations";
+type ActiveView = "dashboard" | "roadmap" | "recommendations" | "saved";
 
 function App() {
   const [candidateInput, setCandidateInput] = useState("");
@@ -90,6 +91,11 @@ function App() {
       title: "Job recommendations",
       subtitle: "Discover opportunities matched to your skills and experience.",
     },
+    saved: {
+      eyebrow: "YOUR SAVED OPPORTUNITIES",
+      title: "Saved jobs",
+      subtitle: "Manage the opportunities you want to revisit.",
+    },
   }[activeView];
 
   return (
@@ -155,6 +161,14 @@ function App() {
           >
             Job recommendations
           </button>
+          <button
+            type="button"
+            className={activeView === "saved" ? "active" : ""}
+            aria-current={activeView === "saved" ? "page" : undefined}
+            onClick={() => setActiveView("saved")}
+          >
+            Saved jobs
+          </button>
         </nav>
       )}
 
@@ -208,6 +222,9 @@ function App() {
 
       {activeView === "recommendations" && candidateId && (
         <JobRecommendations key={candidateId} candidateId={candidateId} />
+      )}
+      {activeView === "saved" && candidateId && (
+        <SavedJobs key={candidateId} candidateId={candidateId} />
       )}
 
       <footer className="footer">

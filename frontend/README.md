@@ -1,6 +1,6 @@
 # VocaSygnal Frontend
 
-The VocaSygnal frontend is a responsive React and TypeScript application for exploring learning progress, managing personalized learning roadmaps and discovering personalized job opportunities based on candidate skills, experience and feedback.
+The VocaSygnal frontend is a responsive React and TypeScript application for tracking learning progress, managing personalized learning roadmaps, discovering job opportunities and managing saved jobs based on candidate skills, experience and feedback.
 
 Built with React, TypeScript, Vite and CSS.
 
@@ -39,6 +39,17 @@ Built with React, TypeScript, Vite and CSS.
 - Open original job postings through safely handled external links.
 - Handle loading, empty, error and retry states.
 
+### Saved Jobs Management
+
+- View job opportunities saved from personalized recommendations.
+- Display job titles, company names, locations and employment types.
+- Open original job postings through safely handled external links.
+- Mark saved jobs as interested or applied.
+- Remove jobs from the saved list with confirmation.
+- Navigate paginated saved job results.
+- Handle loading, empty, error and retry states.
+- Retrieve job and company details through existing backend APIs.
+
 ### User Experience
 
 - Responsive layouts for desktop, tablet and mobile.
@@ -67,10 +78,12 @@ frontend/
 │   │   ├── common/
 │   │   ├── dashboard/
 │   │   ├── roadmap/
-│   │   └── recommendations/
+│   │   ├── recommendations/
+│   │   └── savedJobs/
 │   ├── hooks/
 │   ├── services/
 │   ├── types/
+│   │   └── jobs.ts
 │   ├── utils/
 │   ├── App.tsx
 │   ├── App.css
@@ -133,7 +146,9 @@ http://localhost:5173
 6. Generate a learning roadmap if one has not yet been created.
 7. Open learning goals to manage milestones and recommended resources.
 8. Explore personalized job recommendations, apply filters and review match explanations.
-9. Submit feedback on recommended jobs to personalize future recommendations.
+9. Submit feedback on recommended jobs to personalize future recommendations.\
+10. Open Saved jobs to review saved opportunities.
+11. Mark saved opportunities as interested or applied, or remove them from your saved list.
 
 **Note:** Job recommendations require the candidate to have skills registered in the backend.
 
@@ -212,6 +227,21 @@ Supported feedback statuses:
 - `saved`
 - `applied`
 
+### Saved Jobs
+
+The Saved Jobs interface reuses recommendation feedback and existing job/company detail endpoints.
+
+```http
+GET    /candidates/{candidate_id}/feedback?page=1&page_size=100
+
+GET    /jobs/{job_id}
+
+GET    /companies/{company_id}
+
+PUT    /candidates/{candidate_id}/feedback/{job_id}
+
+DELETE /candidates/{candidate_id}/feedback/{job_id}
+
 ## Current API Limitations
 
 The frontend reflects the operations currently supported by the backend.
@@ -233,6 +263,10 @@ The frontend reflects the operations currently supported by the backend.
 | Submit recommendation feedback | Supported |
 | View recommendation evaluation metrics | Backend supported; no dedicated frontend view |
 | Remove recommendation feedback | Backend supported; no dedicated frontend action |
+| View saved jobs | Supported |
+| View job and company details | Supported |
+| Change saved jobs to interested or applied | Supported |
+| Remove saved jobs | Supported |
 
 **Important implementation details:**
 
