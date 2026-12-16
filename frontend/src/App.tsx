@@ -8,9 +8,10 @@ import LearningAnalytics from "./components/dashboard/LearningAnalytics";
 import SkillProgress from "./components/dashboard/SkillProgress";
 import RecentActivity from "./components/dashboard/RecentActivity";
 import LearningRoadmap from "./components/roadmap/LearningRoadmap";
+import JobRecommendations from "./components/recommendations/JobRecommendations";
 import "./App.css";
 
-type ActiveView = "dashboard" | "roadmap";
+type ActiveView = "dashboard" | "roadmap" | "recommendations";
 
 function App() {
   const [candidateInput, setCandidateInput] = useState("");
@@ -64,13 +65,32 @@ function App() {
     const trimmedId = candidateInput.trim();
 
     if (!trimmedId) {
-      setError("Enter a candidate ID to view learning progress.");
+      setError("Enter a candidate ID to continue.");
       return;
     }
 
     setCandidateId(trimmedId);
     setActiveView("dashboard");
   }
+
+  const pageContent = {
+    dashboard: {
+      eyebrow: "YOUR DEVELOPMENT",
+      title: "Learning dashboard",
+      subtitle:
+        "Track your goals, build skills, and keep your learning on course.",
+    },
+    roadmap: {
+      eyebrow: "YOUR LEARNING PLAN",
+      title: "Learning roadmap",
+      subtitle: "Turn your skill gaps into a structured learning plan.",
+    },
+    recommendations: {
+      eyebrow: "YOUR NEXT OPPORTUNITY",
+      title: "Job recommendations",
+      subtitle: "Discover opportunities matched to your skills and experience.",
+    },
+  }[activeView];
 
   return (
     <main className="dashboard">
@@ -82,17 +102,9 @@ function App() {
 
       <section className="page-heading">
         <div>
-          <p className="eyebrow">YOUR DEVELOPMENT</p>
-          <h1>
-            {activeView === "dashboard"
-              ? "Learning dashboard"
-              : "Learning roadmap"}
-          </h1>
-          <p className="subtitle">
-            {activeView === "dashboard"
-              ? "Track your goals, build skills, and keep your learning on course."
-              : "Turn your skill gaps into a structured learning plan."}
-          </p>
+          <p className="eyebrow">{pageContent.eyebrow}</p>
+          <h1>{pageContent.title}</h1>
+          <p className="subtitle">{pageContent.subtitle}</p>
         </div>
 
         <form className="candidate-form" onSubmit={handleSubmit}>
@@ -106,7 +118,7 @@ function App() {
               aria-describedby="candidate-help"
             />
             <button type="submit" disabled={loading}>
-              {loading ? "Loading..." : "View progress"}
+              {loading ? "Loading..." : "Load candidate"}
             </button>
           </div>
           <span id="candidate-help">
@@ -116,7 +128,7 @@ function App() {
       </section>
 
       {candidateId && (
-        <nav className="page-navigation" aria-label="Learning sections">
+        <nav className="page-navigation" aria-label="Main sections">
           <button
             type="button"
             className={activeView === "dashboard" ? "active" : ""}
@@ -133,6 +145,15 @@ function App() {
             onClick={() => setActiveView("roadmap")}
           >
             Learning roadmap
+          </button>
+
+          <button
+            type="button"
+            className={activeView === "recommendations" ? "active" : ""}
+            aria-current={activeView === "recommendations" ? "page" : undefined}
+            onClick={() => setActiveView("recommendations")}
+          >
+            Job recommendations
           </button>
         </nav>
       )}
@@ -183,6 +204,10 @@ function App() {
 
       {activeView === "roadmap" && candidateId && (
         <LearningRoadmap key={candidateId} candidateId={candidateId} />
+      )}
+
+      {activeView === "recommendations" && candidateId && (
+        <JobRecommendations key={candidateId} candidateId={candidateId} />
       )}
 
       <footer className="footer">
