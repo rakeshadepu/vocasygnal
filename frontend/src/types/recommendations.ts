@@ -5,6 +5,13 @@ export type FeedbackStatus =
   | "saved"
   | "applied";
 
+export type RecommendationSortOption =
+  | "relevance"
+  | "match_desc"
+  | "match_asc"
+  | "date_desc"
+  | "date_asc";
+
 export interface RecommendedJob {
   id: string;
   company_id: string;
@@ -54,6 +61,7 @@ export interface RecommendationFilters {
   location?: string;
   employment_type?: string;
   min_match?: number;
+  sort_by?: RecommendationSortOption;
   page?: number;
   page_size?: number;
 }

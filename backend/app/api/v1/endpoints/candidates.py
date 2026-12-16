@@ -1,4 +1,5 @@
 import uuid
+from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -272,6 +273,13 @@ def get_candidate_recommendations(
     location: str | None = None,
     employment_type: str | None = None,
     min_match: float = Query(default=0, ge=0, le=100),
+    sort_by: Literal[
+        "relevance",
+        "match_desc",
+        "match_asc",
+        "date_desc",
+        "date_asc",
+    ] = "relevance",
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
     db: Session = Depends(get_db),
@@ -298,6 +306,7 @@ def get_candidate_recommendations(
             location=location,
             employment_type=employment_type,
             min_match=min_match,
+            sort_by=sort_by,
             page=page,
             page_size=page_size,
         )

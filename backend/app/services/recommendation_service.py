@@ -1,7 +1,5 @@
-import heapq
 import math
 import uuid
-from datetime import datetime
 from typing import TypedDict
 
 from sqlalchemy.orm import Session
@@ -355,6 +353,7 @@ class JobRecommendationService:
         location: str | None,
         employment_type: str | None,
         min_match: float,
+        sort_by: str = "relevance",
         page: int,
         page_size: int,
     ) -> CandidateJobRecommendationResponse:
@@ -384,20 +383,12 @@ class JobRecommendationService:
             feedback.job_id: feedback.status for feedback in feedback_records
         }
 
-        jobs = [
-            job
-            for job in jobs
-            if feedback_by_job.get(job.id) not in {"not_interested", "applied"}
-        ]
-
-        top_recommendations: list[
-            tuple[float, float, int, datetime, int, JobRecommendationItem]
-        ] = []
-
-        total = 0
-        max_results = page * page_size
+        recommendations: list[JobRecommendationItem] = []
 
         for job in jobs:
+            if feedback_by_job.get(job.id) in {"not_interested", "applied"}:
+                continue
+
             recommendation = self._calculate_candidate_job_match(
                 job=job,
                 candidate_skill_map=candidate_skill_map,
@@ -416,44 +407,66 @@ class JobRecommendationService:
                 min(100.0, recommendation.match_percentage + feedback_boost),
                 2,
             )
+
             recommendation.personalization_reason = self._feedback_reason(
                 feedback_status
             )
 
-            ranking_key = (
-                recommendation.personalization_score,
-                recommendation.match_percentage,
-                len(recommendation.matched_skills),
-                recommendation.job.created_at,
+            recommendations.append(recommendation)
+
+        # Stable tie-breaking for consistent pagination.
+        recommendations.sort(key=lambda item: str(item.job.id))
+
+        if sort_by == "match_desc":
+            recommendations.sort(
+                key=lambda item: (
+                    item.match_percentage,
+                    item.personalization_score,
+                ),
+                reverse=True,
             )
 
-            total += 1
-
-            heap_entry = (
-                ranking_key[0],
-                ranking_key[1],
-                ranking_key[2],
-                ranking_key[3],
-                -total,
-                recommendation,
+        elif sort_by == "match_asc":
+            recommendations.sort(
+                key=lambda item: (
+                    item.match_percentage,
+                    item.personalization_score,
+                )
             )
 
-            if len(top_recommendations) < max_results:
-                heapq.heappush(top_recommendations, heap_entry)
-            else:
-                heapq.heappushpop(top_recommendations, heap_entry)
+        elif sort_by in {"date_desc", "date_asc"}:
+            dated = [item for item in recommendations if item.job.posted_at is not None]
 
-        ranked_recommendations = sorted(
-            top_recommendations,
-            key=lambda item: item[:5],
-            reverse=True,
-        )
+            undated = [item for item in recommendations if item.job.posted_at is None]
+
+            dated.sort(
+                key=lambda item: (
+                    item.job.posted_at.timestamp()
+                    if item.job.posted_at is not None
+                    else 0.0
+                ),
+                reverse=sort_by == "date_desc",
+            )
+
+            # Jobs without a posting date always remain at the end.
+            recommendations = dated + undated
+
+        else:
+            # Preserve the existing personalized relevance ranking.
+            recommendations.sort(
+                key=lambda item: (
+                    item.personalization_score,
+                    item.match_percentage,
+                    len(item.matched_skills),
+                    item.job.created_at,
+                ),
+                reverse=True,
+            )
+
+        total = len(recommendations)
 
         start = (page - 1) * page_size
-
-        paginated_recommendations = [
-            item[5] for item in ranked_recommendations[start : start + page_size]
-        ]
+        paginated_recommendations = recommendations[start : start + page_size]
 
         return CandidateJobRecommendationResponse(
             candidate_id=candidate_id,
