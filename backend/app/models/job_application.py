@@ -19,7 +19,9 @@ from app.db.base import Base
 
 if TYPE_CHECKING:
     from app.models.candidate import Candidate
+    from app.models.interview_round import InterviewRound
     from app.models.job import Job
+    from app.models.technical_assessment import TechnicalAssessment
 
 
 class JobApplication(Base):
@@ -102,4 +104,14 @@ class JobApplication(Base):
 
     job: Mapped["Job"] = relationship(
         back_populates="applications",
+    )
+
+    interviews: Mapped[list["InterviewRound"]] = relationship(
+        back_populates="application",
+        cascade="all, delete-orphan",
+    )
+
+    assessments: Mapped[list["TechnicalAssessment"]] = relationship(
+        back_populates="application",
+        cascade="all, delete-orphan",
     )

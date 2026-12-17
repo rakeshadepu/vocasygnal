@@ -8,6 +8,7 @@ from app.api.v1.endpoints import (
     companies,
     health,
     ingestion,
+    interview_assessments,
     jobs,
     learning_resources,
     skills,
@@ -25,3 +26,4 @@ api_router.include_router(learning_resources.router)
 api_router.include_router(skills.router)
 api_router.include_router(applications.router)
 api_router.include_router(application_insights.router)
+api_router.include_router(interview_assessments.router)
