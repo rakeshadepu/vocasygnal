@@ -9,10 +9,16 @@ import SkillProgress from "./components/dashboard/SkillProgress";
 import RecentActivity from "./components/dashboard/RecentActivity";
 import LearningRoadmap from "./components/roadmap/LearningRoadmap";
 import JobRecommendations from "./components/recommendations/JobRecommendations";
-import "./App.css";
+import RecommendationAnalytics from "./components/analytics/RecommendationAnalytics";
 import { SavedJobs } from "./components/savedJobs/SavedJobs";
+import "./App.css";
 
-type ActiveView = "dashboard" | "roadmap" | "recommendations" | "saved";
+type ActiveView =
+  | "dashboard"
+  | "roadmap"
+  | "recommendations"
+  | "saved"
+  | "analytics";
 
 function App() {
   const [candidateInput, setCandidateInput] = useState("");
@@ -96,6 +102,12 @@ function App() {
       title: "Saved jobs",
       subtitle: "Manage the opportunities you want to revisit.",
     },
+    analytics: {
+      eyebrow: "RECOMMENDATION INSIGHTS",
+      title: "Recommendation analytics",
+      subtitle:
+        "Measure recommendation quality and understand your feedback activity.",
+    },
   }[activeView];
 
   return (
@@ -161,6 +173,7 @@ function App() {
           >
             Job recommendations
           </button>
+
           <button
             type="button"
             className={activeView === "saved" ? "active" : ""}
@@ -168,6 +181,15 @@ function App() {
             onClick={() => setActiveView("saved")}
           >
             Saved jobs
+          </button>
+
+          <button
+            type="button"
+            className={activeView === "analytics" ? "active" : ""}
+            aria-current={activeView === "analytics" ? "page" : undefined}
+            onClick={() => setActiveView("analytics")}
+          >
+            Recommendation analytics
           </button>
         </nav>
       )}
@@ -201,15 +223,12 @@ function App() {
           {data && !loading && (
             <>
               <DashboardOverview overview={data.overview} />
-
               <LearningAnalytics
                 hours={data.hours}
                 milestones={data.milestones}
                 milestoneHours={data.milestone_hours}
               />
-
               <SkillProgress skills={data.skill_progress} />
-
               <RecentActivity activities={data.recent_activity} />
             </>
           )}
@@ -223,8 +242,13 @@ function App() {
       {activeView === "recommendations" && candidateId && (
         <JobRecommendations key={candidateId} candidateId={candidateId} />
       )}
+
       {activeView === "saved" && candidateId && (
         <SavedJobs key={candidateId} candidateId={candidateId} />
+      )}
+
+      {activeView === "analytics" && candidateId && (
+        <RecommendationAnalytics key={candidateId} candidateId={candidateId} />
       )}
 
       <footer className="footer">

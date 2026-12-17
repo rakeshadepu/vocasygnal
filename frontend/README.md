@@ -258,6 +258,37 @@ DELETE /candidates/{candidate_id}/feedback/{job_id}
 
 DELETE /candidates/{candidate_id}/feedback/{job_id}
 
+
+### Recommendation Analytics
+
+The Recommendation Analytics dashboard provides:
+
+- Precision@K, Recall@K and NDCG@K evaluation metrics.
+- Configurable evaluation size (K = 5, 10, 20, 50 or 100).
+- Recommendation feedback distribution.
+- Saved, interested, applied and not-interested feedback counts.
+- Loading, empty, error and retry states.
+
+API endpoints used:
+
+```http
+GET /candidates/{candidate_id}/recommendations/evaluation?k=10
+GET /candidates/{candidate_id}/feedback?page=1&page_size=100
+```
+
+Evaluation metrics are calculated by the backend using the current
+recommendation ranking and recorded feedback.
+
+Feedback relevance grades:
+
+- Saved: 2
+- Interested: 1
+- Not interested: excluded from relevant feedback
+- Applied: excluded from relevant feedback
+
+The dashboard does not display historical performance trends because
+the current API does not provide historical evaluation snapshots.
+
 ## Current API Limitations
 
 The frontend reflects the operations currently supported by the backend.
