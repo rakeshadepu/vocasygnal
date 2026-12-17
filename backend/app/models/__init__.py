@@ -1,3 +1,4 @@
+from app.models.application_status_history import ApplicationStatusHistory
 from app.models.candidate import Candidate
 from app.models.candidate_learning_goal import CandidateLearningGoal
 from app.models.candidate_learning_milestone import CandidateLearningMilestone
@@ -28,4 +29,5 @@ __all__ = [
     "SkillPrerequisite",
     "CandidateLearningMilestone",
     "JobApplication",
+    "ApplicationStatusHistory",
 ]
