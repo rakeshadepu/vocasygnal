@@ -5,6 +5,7 @@ from app.models.candidate_learning_resource import CandidateLearningResource
 from app.models.candidate_skill import CandidateSkill
 from app.models.company import Company
 from app.models.job import Job
+from app.models.job_application import JobApplication
 from app.models.job_skill import JobSkill
 from app.models.learning_resource import LearningResource
 from app.models.learning_resource_skill import LearningResourceSkill
@@ -26,4 +27,5 @@ __all__ = [
     "LearningResourceSkill",
     "SkillPrerequisite",
     "CandidateLearningMilestone",
+    "JobApplication",
 ]
