@@ -5,6 +5,7 @@ from app.models.candidate_learning_milestone import CandidateLearningMilestone
 from app.models.candidate_learning_resource import CandidateLearningResource
 from app.models.candidate_skill import CandidateSkill
 from app.models.company import Company
+from app.models.interview_round import InterviewRound
 from app.models.job import Job
 from app.models.job_application import JobApplication
 from app.models.job_skill import JobSkill
@@ -13,6 +14,7 @@ from app.models.learning_resource_skill import LearningResourceSkill
 from app.models.recommendation_feedback import RecommendationFeedback
 from app.models.skill import Skill
 from app.models.skill_prerequisite import SkillPrerequisite
+from app.models.technical_assessment import TechnicalAssessment
 
 __all__ = [
     "Candidate",
@@ -30,4 +32,6 @@ __all__ = [
     "CandidateLearningMilestone",
     "JobApplication",
     "ApplicationStatusHistory",
+    "InterviewRound",
+    "TechnicalAssessment",
 ]

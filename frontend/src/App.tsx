@@ -14,6 +14,7 @@ import { SavedJobs } from "./components/savedJobs/SavedJobs";
 import "./App.css";
 import ApplicationTracking from "./components/applications/ApplicationTracking";
 import ApplicationInsights from "./components/applications/insights/ApplicationInsights";
+import InterviewWorkspace from "./components/applications/interviews/InterviewWorkspace";
 
 type ActiveView =
   | "dashboard"
@@ -22,7 +23,8 @@ type ActiveView =
   | "saved"
   | "analytics"
   | "applications"
-  | "applicationInsights";
+  | "applicationInsights"
+  | "interviews";
 
 function App() {
   const [candidateInput, setCandidateInput] = useState("");
@@ -123,6 +125,12 @@ function App() {
       title: "Recommendation analytics",
       subtitle:
         "Measure recommendation quality and understand your feedback activity.",
+    },
+    interviews: {
+      eyebrow: "YOUR HIRING JOURNEY",
+      title: "Interviews & assessments",
+      subtitle:
+        "Prepare for interviews, track technical tasks, and manage every hiring stage.",
     },
   }[activeView];
 
@@ -226,6 +234,14 @@ function App() {
           >
             Application insights
           </button>
+          <button
+            type="button"
+            className={activeView === "interviews" ? "active" : ""}
+            aria-current={activeView === "interviews" ? "page" : undefined}
+            onClick={() => setActiveView("interviews")}
+          >
+            Interviews & assessments
+          </button>
         </nav>
       )}
 
@@ -292,6 +308,10 @@ function App() {
 
       {activeView === "applicationInsights" && candidateId && (
         <ApplicationInsights key={candidateId} candidateId={candidateId} />
+      )}
+
+      {activeView === "interviews" && candidateId && (
+        <InterviewWorkspace key={candidateId} candidateId={candidateId} />
       )}
 
       <footer className="footer">
