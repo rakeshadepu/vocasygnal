@@ -199,4 +199,167 @@ describe("SavedJobs", () => {
     expect(link).toHaveAttribute("target", "_blank");
     expect(link).toHaveAttribute("rel", "noopener noreferrer");
   });
+
+  it("allows selecting two saved jobs for comparison", async () => {
+    const secondFeedback = {
+      ...feedback,
+      id: "feedback-456",
+      job_id: "job-456",
+    };
+
+    const secondJob = {
+      ...job,
+      id: "job-456",
+      title: "Frontend Developer",
+      location: "Potsdam",
+      company_id: "company-456",
+    };
+
+    const secondCompany = {
+      ...company,
+      id: "company-456",
+      name: "Frontend Solutions",
+    };
+
+    vi.mocked(getRecommendationFeedback).mockResolvedValue({
+      items: [feedback, secondFeedback],
+      total: 2,
+      page: 1,
+      page_size: 100,
+    });
+
+    vi.mocked(getJob).mockImplementation(async (id) =>
+      id === "job-456" ? secondJob : job,
+    );
+
+    vi.mocked(getCompany).mockImplementation(async (id) =>
+      id === "company-456" ? secondCompany : company,
+    );
+
+    render(<SavedJobs candidateId={candidateId} />);
+
+    await screen.findByText("Python Developer");
+
+    fireEvent.click(
+      screen.getByRole("checkbox", {
+        name: "Select Python Developer for comparison",
+      }),
+    );
+
+    fireEvent.click(
+      screen.getByRole("checkbox", {
+        name: "Select Frontend Developer for comparison",
+      }),
+    );
+
+    expect(screen.getByText("2 / 3 selected")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Compare jobs" }));
+
+    expect(
+      screen.getByRole("heading", { name: "Job comparison" }),
+    ).toBeInTheDocument();
+    expect(screen.getAllByText("Frontend Solutions").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Example Technologies").length).toBeGreaterThan(0);
+    expect(screen.getByText("Employment type")).toBeInTheDocument();
+  });
+
+  it("does not allow selecting more than three jobs", async () => {
+    const feedbackItems = ["job-123", "job-456", "job-789", "job-999"].map(
+      (jobId, index) => ({
+        ...feedback,
+        id: `feedback-${index}`,
+        job_id: jobId,
+      }),
+    );
+
+    vi.mocked(getRecommendationFeedback).mockResolvedValue({
+      items: feedbackItems,
+      total: 4,
+      page: 1,
+      page_size: 100,
+    });
+
+    vi.mocked(getJob).mockImplementation(async (id) => ({
+      ...job,
+      id,
+      title: `Developer ${id}`,
+    }));
+
+    vi.mocked(getCompany).mockResolvedValue(company);
+
+    render(<SavedJobs candidateId={candidateId} />);
+
+    await screen.findByText("Developer job-123");
+
+    for (const id of ["job-123", "job-456", "job-789"]) {
+      fireEvent.click(
+        screen.getByRole("checkbox", {
+          name: `Select Developer ${id} for comparison`,
+        }),
+      );
+    }
+
+    fireEvent.click(
+      screen.getByRole("checkbox", {
+        name: "Select Developer job-999 for comparison",
+      }),
+    );
+
+    expect(screen.getByText("3 / 3 selected")).toBeInTheDocument();
+    expect(
+      screen.getByText("You can compare up to 3 jobs at a time."),
+    ).toBeInTheDocument();
+  });
+
+  it("removes a job from comparison without deleting the saved job", async () => {
+    const secondFeedback = {
+      ...feedback,
+      id: "feedback-456",
+      job_id: "job-456",
+    };
+
+    vi.mocked(getRecommendationFeedback).mockResolvedValue({
+      items: [feedback, secondFeedback],
+      total: 2,
+      page: 1,
+      page_size: 100,
+    });
+
+    vi.mocked(getJob).mockImplementation(async (id) => ({
+      ...job,
+      id,
+      title: id === "job-456" ? "Frontend Developer" : "Python Developer",
+    }));
+
+    vi.mocked(getCompany).mockResolvedValue(company);
+
+    render(<SavedJobs candidateId={candidateId} />);
+
+    await screen.findByText("Python Developer");
+
+    fireEvent.click(
+      screen.getByRole("checkbox", {
+        name: "Select Python Developer for comparison",
+      }),
+    );
+
+    fireEvent.click(
+      screen.getByRole("checkbox", {
+        name: "Select Frontend Developer for comparison",
+      }),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Compare jobs" }));
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Remove Python Developer from comparison",
+      }),
+    );
+
+    expect(deleteRecommendationFeedback).not.toHaveBeenCalled();
+    expect(screen.getByText("Python Developer")).toBeInTheDocument();
+    expect(screen.getByText("Frontend Developer")).toBeInTheDocument();
+  });
 });

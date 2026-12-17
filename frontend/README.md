@@ -50,6 +50,19 @@ Built with React, TypeScript, Vite and CSS.
 - Handle loading, empty, error and retry states.
 - Retrieve job and company details through existing backend APIs.
 
+### Saved Job Comparison Workspace
+
+- Select up to three saved job opportunities for comparison.
+- Compare job titles, companies, locations and employment types.
+- Review posted dates, descriptions and job sources.
+- Highlight differences between selected opportunities.
+- Open original job listings directly from the comparison.
+- Remove individual jobs from comparison without deleting saved jobs.
+- Clear the current comparison selection.
+- Use the responsive comparison table on desktop, tablet and mobile.
+- Support light, dark and system themes.
+- Provide accessible selection controls and comparison feedback.
+
 ### User Experience
 
 - Responsive layouts for desktop, tablet and mobile.
@@ -149,6 +162,7 @@ http://localhost:5173
 9. Submit feedback on recommended jobs to personalize future recommendations.\
 10. Open Saved jobs to review saved opportunities.
 11. Mark saved opportunities as interested or applied, or remove them from your saved list.
+12. Select two or three saved jobs to compare their details side by side.
 
 **Note:** Job recommendations require the candidate to have skills registered in the backend.
 
@@ -242,6 +256,8 @@ PUT    /candidates/{candidate_id}/feedback/{job_id}
 
 DELETE /candidates/{candidate_id}/feedback/{job_id}
 
+DELETE /candidates/{candidate_id}/feedback/{job_id}
+
 ## Current API Limitations
 
 The frontend reflects the operations currently supported by the backend.
@@ -267,6 +283,7 @@ The frontend reflects the operations currently supported by the backend.
 | View job and company details | Supported |
 | Change saved jobs to interested or applied | Supported |
 | Remove saved jobs | Supported |
+| Compare saved job details | Supported in frontend using existing job data |
 
 **Important implementation details:**
 
@@ -280,6 +297,7 @@ The frontend reflects the operations currently supported by the backend.
 - Recommendation filtering and pagination are handled by the backend API.
 - Recommendation scores and explanations are provided by the backend; the frontend does not reimplement the recommendation algorithm.
 - Feedback influences future recommendation personalization.
+- Saved job comparison is performed entirely in the frontend using existing saved job, job detail and company detail data. It does not generate or infer recommendation scores.
 
 These limitations can be addressed when the corresponding backend capabilities become available.
 

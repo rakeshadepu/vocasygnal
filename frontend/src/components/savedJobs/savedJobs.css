@@ -245,3 +245,271 @@
         transition: none;
     }
 }
+
+/* Job comparison workspace */
+
+.saved-jobs__comparison-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 1.25rem;
+    border: 1px solid var(--border-color);
+    border-radius: 1rem;
+    background: var(--surface-color);
+}
+
+.saved-jobs__comparison-toolbar h3 {
+    margin: 0;
+    font-size: 1.05rem;
+}
+
+.saved-jobs__comparison-toolbar p {
+    margin: 0.35rem 0 0;
+    color: var(--text-secondary);
+    font-size: 0.88rem;
+}
+
+.saved-jobs__comparison-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.6rem;
+}
+
+.saved-jobs__comparison-actions span {
+    color: var(--text-secondary);
+    font-size: 0.85rem;
+    font-weight: 600;
+}
+
+.saved-jobs__comparison-actions button,
+.job-comparison__header button,
+.job-comparison__job-heading button {
+    min-height: 2.4rem;
+    padding: 0.5rem 0.8rem;
+    border: 1px solid var(--border-color);
+    border-radius: 0.6rem;
+    background: var(--surface-color);
+    color: var(--text-primary);
+    font: inherit;
+    font-size: 0.82rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.saved-jobs__comparison-actions button:hover:not(:disabled),
+.job-comparison__header button:hover,
+.job-comparison__job-heading button:hover {
+    border-color: var(--accent-color);
+}
+
+.saved-jobs__comparison-actions button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.saved-jobs__comparison-actions .saved-jobs__compare-button {
+    border-color: var(--accent-color);
+    background: var(--accent-color);
+    color: white;
+}
+
+.saved-jobs__comparison-actions .saved-jobs__compare-button:disabled {
+    border-color: var(--border-color);
+    background: var(--background-color);
+    color: var(--text-secondary);
+}
+
+.saved-jobs__selection-message {
+    flex-basis: 100%;
+    margin: 0;
+    color: var(--danger-color, #dc2626);
+    font-size: 0.85rem;
+}
+
+.saved-job-card--selected {
+    border-color: var(--accent-color);
+}
+
+.saved-job-card__compare {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    width: fit-content;
+    color: var(--text-primary);
+    font-size: 0.88rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.saved-job-card__compare input {
+    width: 1.05rem;
+    height: 1.05rem;
+    accent-color: var(--accent-color);
+    cursor: pointer;
+}
+
+.job-comparison {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    padding: 1.25rem;
+    border: 1px solid var(--border-color);
+    border-radius: 1rem;
+    background: var(--surface-color);
+}
+
+.job-comparison__header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+}
+
+.job-comparison__header h3 {
+    margin: 0;
+    font-size: 1.15rem;
+}
+
+.job-comparison__header p {
+    margin: 0.35rem 0 0;
+    color: var(--text-secondary);
+    font-size: 0.88rem;
+}
+
+.job-comparison__scroll {
+    max-width: 100%;
+    overflow-x: auto;
+    border: 1px solid var(--border-color);
+    border-radius: 0.75rem;
+}
+
+.job-comparison__table {
+    width: 100%;
+    min-width: 620px;
+    border-collapse: collapse;
+    text-align: left;
+}
+
+.job-comparison__table th,
+.job-comparison__table td {
+    min-width: 170px;
+    padding: 0.9rem;
+    border-bottom: 1px solid var(--border-color);
+    vertical-align: top;
+    overflow-wrap: anywhere;
+    line-height: 1.55;
+    font-size: 0.87rem;
+}
+
+.job-comparison__table thead th {
+    background: var(--background-color);
+}
+
+.job-comparison__table thead th:first-child {
+    min-width: 130px;
+}
+
+.job-comparison__table tbody th {
+    width: 130px;
+    color: var(--text-secondary);
+    font-weight: 600;
+}
+
+.job-comparison__table tbody tr:last-child th,
+.job-comparison__table tbody tr:last-child td {
+    border-bottom: 0;
+}
+
+.job-comparison__job-heading {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.45rem;
+}
+
+.job-comparison__job-heading strong {
+    color: var(--text-primary);
+    font-size: 0.95rem;
+}
+
+.job-comparison__job-heading span {
+    color: var(--text-secondary);
+    font-size: 0.82rem;
+}
+
+.job-comparison__job-heading button {
+    min-height: 2rem;
+    padding: 0.3rem 0.6rem;
+    color: var(--danger-color, #dc2626);
+}
+
+.job-comparison__table a {
+    color: var(--accent-color);
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.job-comparison__table a:hover {
+    text-decoration: underline;
+}
+
+.job-comparison__row--different th {
+    color: var(--text-primary);
+}
+
+.job-comparison__cell--different {
+    background: color-mix(in srgb, var(--accent-color) 9%, var(--surface-color));
+}
+
+.job-comparison__legend {
+    margin: 0;
+    color: var(--text-secondary);
+    font-size: 0.8rem;
+}
+
+.saved-jobs__comparison-actions button:focus-visible,
+.job-comparison button:focus-visible,
+.job-comparison a:focus-visible,
+.saved-job-card__compare input:focus-visible {
+    outline: 3px solid var(--accent-color);
+    outline-offset: 3px;
+}
+
+@media (max-width: 640px) {
+    .saved-jobs__comparison-toolbar {
+        align-items: stretch;
+    }
+
+    .saved-jobs__comparison-actions {
+        align-items: stretch;
+        flex-direction: column;
+    }
+
+    .saved-jobs__comparison-actions button {
+        width: 100%;
+    }
+
+    .job-comparison {
+        padding: 0.85rem;
+    }
+
+    .job-comparison__header {
+        flex-direction: column;
+    }
+
+    .job-comparison__header button {
+        width: 100%;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+    .saved-jobs__comparison-actions button,
+    .job-comparison button {
+        transition: none;
+    }
+}
