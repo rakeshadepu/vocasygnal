@@ -1,16 +1,17 @@
+import builtins
 import uuid
+from datetime import UTC, datetime
 
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.models.application_status_history import ApplicationStatusHistory
 from app.models.job_application import JobApplication
 from app.repositories.candidate_repository import CandidateRepository
 from app.repositories.job_application_repository import JobApplicationRepository
 from app.repositories.job_repository import JobRepository
-from app.schemas.job_application import (
-    JobApplicationCreate,
-    JobApplicationUpdate,
-)
+from app.schemas.job_application import JobApplicationCreate, JobApplicationUpdate
 
 
 class ApplicationCandidateNotFoundError(Exception):
@@ -58,6 +59,16 @@ class JobApplicationService:
                 candidate_id,
                 data.model_dump(),
             )
+
+            self.db.add(
+                ApplicationStatusHistory(
+                    application_id=application.id,
+                    previous_status=None,
+                    new_status=application.status,
+                    created_at=datetime.now(UTC),
+                )
+            )
+
             self.db.commit()
 
             result = self.applications.get_by_id(
@@ -138,8 +149,22 @@ class JobApplicationService:
         if follow_up_date is not None and follow_up_date < application_date:
             raise ValueError("Follow-up date cannot be earlier than application date")
 
+        previous_status = application.status
+        new_status = changes.get("status", previous_status)
+
         try:
             self.applications.update(application, changes)
+
+            if new_status != previous_status:
+                self.db.add(
+                    ApplicationStatusHistory(
+                        application_id=application.id,
+                        previous_status=previous_status,
+                        new_status=application.status,
+                        created_at=datetime.now(UTC),
+                    )
+                )
+
             self.db.commit()
 
             result = self.applications.get_by_id(
@@ -154,6 +179,31 @@ class JobApplicationService:
         except IntegrityError:
             self.db.rollback()
             raise
+
+    def get_history(
+        self,
+        candidate_id: uuid.UUID,
+        application_id: uuid.UUID,
+    ) -> builtins.list[ApplicationStatusHistory]:
+        self.get(candidate_id, application_id)
+
+        statement = (
+            select(ApplicationStatusHistory)
+            .join(
+                JobApplication,
+                ApplicationStatusHistory.application_id == JobApplication.id,
+            )
+            .where(
+                JobApplication.id == application_id,
+                JobApplication.candidate_id == candidate_id,
+            )
+            .order_by(
+                ApplicationStatusHistory.created_at.asc(),
+                ApplicationStatusHistory.id.asc(),
+            )
+        )
+
+        return list(self.db.scalars(statement).all())
 
     def delete(
         self,

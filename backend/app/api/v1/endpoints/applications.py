@@ -6,6 +6,10 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
+from app.schemas.application_status_history import (
+    ApplicationStatusHistoryListResponse,
+    ApplicationStatusHistoryResponse,
+)
 from app.schemas.job_application import (
     ApplicationStatus,
     JobApplicationCreate,
@@ -159,6 +163,34 @@ def delete_application(
         JobApplicationService(db).delete(
             candidate_id,
             application_id,
+        )
+
+    except ApplicationCandidateNotFoundError:
+        raise HTTPException(404, "Candidate not found") from None
+    except JobApplicationNotFoundError:
+        raise HTTPException(404, "Application not found") from None
+
+
+@router.get(
+    "/{application_id}/history",
+    response_model=ApplicationStatusHistoryListResponse,
+)
+def get_application_history(
+    candidate_id: UUID,
+    application_id: UUID,
+    db: Session = Depends(get_db),
+) -> ApplicationStatusHistoryListResponse:
+    try:
+        items = JobApplicationService(db).get_history(
+            candidate_id,
+            application_id,
+        )
+
+        return ApplicationStatusHistoryListResponse(
+            items=[
+                ApplicationStatusHistoryResponse.model_validate(item) for item in items
+            ],
+            total=len(items),
         )
 
     except ApplicationCandidateNotFoundError:

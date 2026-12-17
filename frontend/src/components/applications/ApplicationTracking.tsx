@@ -111,42 +111,7 @@ function ApplicationTracking({ candidateId }: Props) {
       setLoading(false);
     }
   }, [fetchApplications]);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    let active = true;
-
-    fetchApplications(controller.signal)
-      .then((result) => {
-        if (active && !controller.signal.aborted) {
-          setError("");
-          setApplications(result.items);
-          setTotal(result.total);
-          setTotalPages(result.total_pages);
-        }
-      })
-      .catch((err: unknown) => {
-        if (active && !controller.signal.aborted) {
-          setError(
-            err instanceof Error
-              ? err.message
-              : "Could not load your applications.",
-          );
-        }
-      })
-      .finally(() => {
-        if (active && !controller.signal.aborted) {
-          setLoading(false);
-        }
-      });
-
-    return () => {
-      active = false;
-      controller.abort();
-    };
-  }, [fetchApplications]);
-
-
+  
   
   useEffect(() => {
     const controller = new AbortController();
